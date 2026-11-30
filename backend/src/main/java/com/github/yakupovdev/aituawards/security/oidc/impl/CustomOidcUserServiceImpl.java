@@ -1,11 +1,11 @@
 package com.github.yakupovdev.aituawards.security.oidc.impl;
 
-import com.github.yakupovdev.aituawards.model.dto.UserDto;
+import com.github.yakupovdev.aituawards.exception.BusinessException;
+import com.github.yakupovdev.aituawards.model.dto.user.UserDto;
 import com.github.yakupovdev.aituawards.security.oidc.CustomOidcUserService;
 import com.github.yakupovdev.aituawards.security.principal.UserPrincipal;
 import com.github.yakupovdev.aituawards.service.UserService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
@@ -42,9 +42,9 @@ public class CustomOidcUserServiceImpl implements CustomOidcUserService {
             user = userService.getOrCreateMicrosoftUser(
                     tenantId, objectId, displayName, oidcUser.getEmail()
             );
-        } catch (DisabledException exception) {
+        } catch (BusinessException exception) {
             throw new OAuth2AuthenticationException(
-                    new OAuth2Error("access_denied"), "User access is disabled", exception
+                    new OAuth2Error("access_denied"), exception.getMessage(), exception
             );
         }
 

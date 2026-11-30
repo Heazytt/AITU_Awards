@@ -1,4 +1,4 @@
-package com.github.yakupovdev.aituawards.model.dto;
+package com.github.yakupovdev.aituawards.model.dto.user;
 
 import com.github.yakupovdev.aituawards.model.enums.Role;
 
