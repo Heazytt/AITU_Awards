@@ -30,6 +30,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -39,6 +40,12 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final UserAuditLogService auditLogService;
     private final UserMapper userMapper;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Role> findActiveRole(UUID userId) {
+        return userRepository.findActiveRoleById(userId);
+    }
 
     @Override
     @Transactional

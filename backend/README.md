@@ -46,6 +46,9 @@ API uses page `0`, size `20`, and descending `createdAt` sorting. Role and statu
 changes are stored in `user_audit_logs`. The last active administrator cannot
 be demoted or deactivated. Email format is validated, but the domain is not
 restricted at this stage.
+Access checks read the current role and status from the database on every
+protected request, so role changes and deactivation take effect for existing
+sessions on the next request.
 
 Controller errors use the same response shape, including unexpected failures
 returned as `500`. Validation errors include the affected fields in

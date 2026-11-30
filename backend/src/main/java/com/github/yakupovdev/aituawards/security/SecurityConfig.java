@@ -15,7 +15,9 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                                   CustomOidcUserService oidcUserService) throws Exception {
+                                                   CustomOidcUserService oidcUserService,
+                                                   CurrentUserAuthorizationManager currentUserAuthorizationManager)
+            throws Exception {
         http
                 // TODO: Re-enable CSRF when connecting the frontend to session authentication.
                 .csrf(AbstractHttpConfigurer::disable)
@@ -25,8 +27,9 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**"
                         ).permitAll()
-                        .requestMatchers("/users", "/users/**").hasRole("ADMIN")
-                        .anyRequest().authenticated()
+                        .requestMatchers("/users", "/users/**")
+                        .access(currentUserAuthorizationManager.activeAdmin())
+                        .anyRequest().access(currentUserAuthorizationManager.activeUser())
                 )
 
                 .oauth2Login(oauth2 -> oauth2

@@ -23,6 +23,9 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 
     boolean existsByEmailIgnoreCase(String email);
 
+    @Query("select u.role from User u where u.id = :id and u.blocked = false and u.deleted = false")
+    Optional<Role> findActiveRoleById(@Param("id") UUID id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.role = :role and u.blocked = false and u.deleted = false order by u.id")
     List<User> findActiveByRoleForUpdate(@Param("role") Role role);
