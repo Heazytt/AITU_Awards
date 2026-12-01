@@ -25,10 +25,10 @@ import java.util.UUID;
 @NoArgsConstructor
 public class User extends BaseEntity {
 
-    @Column(name = "microsoft_tenant_id", nullable = false)
+    @Column(name = "microsoft_tenant_id")
     private UUID microsoftTenantId;
 
-    @Column(name = "microsoft_object_id", nullable = false)
+    @Column(name = "microsoft_object_id")
     private UUID microsoftObjectId;
 
     @Column(name = "display_name", nullable = false)
