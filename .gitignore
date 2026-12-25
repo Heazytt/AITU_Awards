@@ -67,6 +67,9 @@ Desktop.ini
 /ai-service/uploads/
 /ai-service/storage/
 
+# Local stage folders
+/ai-service-stages/
+
 # Temporary files
 *.tmp
 *.bak
