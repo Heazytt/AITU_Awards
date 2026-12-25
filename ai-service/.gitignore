@@ -1,0 +1,7 @@
+.venv/
+.env
+# Tesseract language files, see scripts/download_tessdata.py
+tessdata/
+# Real faculty documents and their labels must never reach Git
+evaluation/data/
+evaluation/reports/
