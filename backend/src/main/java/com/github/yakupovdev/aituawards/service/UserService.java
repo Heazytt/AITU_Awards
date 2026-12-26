@@ -8,17 +8,20 @@ import com.github.yakupovdev.aituawards.model.dto.user.request.UpdateUserRequest
 import com.github.yakupovdev.aituawards.model.dto.user.response.DeleteUserResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetMeResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetUserResponseDto;
-import com.github.yakupovdev.aituawards.model.enums.Role;
 
-import java.util.Optional;
 import java.util.UUID;
 
 public interface UserService {
 
-    Optional<Role> findActiveRole(UUID userId);
+    boolean isActiveUserWithRoles(UUID userId);
 
-    UserDto getOrCreateMicrosoftUser(UUID tenantId, UUID objectId,
-                                     String displayName, String email);
+    boolean isActiveGlobalAdmin(UUID userId);
+
+    void requireExistingUser(UUID id);
+
+    void preventLastAdminRemoval(UUID id);
+
+    UserDto getOrCreateMicrosoftUser(UUID tenantId, UUID objectId, String displayName, String email);
 
     GetMeResponseDto getMe(UUID currentUserId);
 
@@ -26,7 +29,7 @@ public interface UserService {
 
     GetUserResponseDto getUserById(UUID id);
 
-    GetUserResponseDto createUser(CreateUserRequestDto request);
+    GetUserResponseDto createUser(CreateUserRequestDto request, UUID actorUserId);
 
     GetUserResponseDto updateUser(UUID id, UpdateUserRequestDto request);
 

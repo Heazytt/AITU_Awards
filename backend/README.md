@@ -2,58 +2,85 @@
 
 Java + Spring Boot. Handles authentication and access control, applications, expert assignments, evaluations, deterministic eligibility checks, and reports.
 
-- src/main/java/ - application source code.
-- src/main/resources/ - resources and configuration without secrets.
-- src/main/resources/db/migration/ - PostgreSQL migrations.
-- src/test/ - tests.
+- `src/main/java/` contains application source code.
+- `src/main/resources/` contains resources and configuration without secrets.
+- `src/main/resources/db/migration/` contains PostgreSQL migrations.
+- `src/test/` contains tests.
 
 ## Local setup
 
-Use Java 25, Maven, and PostgreSQL. Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`,
-`MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, and `MICROSOFT_TENANT_ID`, then run
-`mvn spring-boot:run` from `backend/`. Flyway applies the user migrations on startup.
+Use Java 25, Maven, and PostgreSQL 13 or later. Set `DB_URL`, `DB_USERNAME`,
+`DB_PASSWORD`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, and
+`MICROSOFT_TENANT_ID`, then run `mvn spring-boot:run` from `backend/`.
+Flyway applies migrations on startup and Hibernate validates the resulting schema.
 The default API base URL is `http://localhost:8080/api`.
+
+V1 creates the initial users, role assignments, and audit tables in an empty
+database. For a disposable local database initialized with the earlier V1,
+recreate the database or its Docker volume before starting the backend. Role
+grant and revocation events include the actor, target, scope, and timestamp in
+`user_audit_logs` until the shared audit module (AA-105) is available.
 
 ## User API
 
-Microsoft login creates a user with the `PARTICIPANT` role on first sign-in. An
-administrator can create a user in advance using an email, name, and role; the
-Microsoft identity is linked to that record when the same email signs in. The
-application role comes from the database, not from Microsoft claims.
+Microsoft sign-in creates a global `PARTICIPANT` assignment on account creation.
+When signing into an existing account, including an account created in advance
+by an administrator, the service uses its current assignments. Accounts without
+assignments cannot sign in or access protected endpoints. The service reads
+account status and assignments from the database on every protected request,
+including requests from existing sessions.
 
-| Endpoint | Access | Description |
-| --- | --- | --- |
-| `GET /api/me` | Signed-in user | Current profile |
-| `GET /api/users` | `ADMIN` | Active users with search, role filter, pagination, and sorting |
-| `GET /api/users/{id}` | `ADMIN` | User by ID, including deactivated users |
-| `POST /api/users` | `ADMIN` | Create a user before Microsoft sign-in |
-| `PUT /api/users/{id}` | `ADMIN` | Update name, role, and enabled status |
-| `DELETE /api/users/{id}` | `ADMIN` | Deactivate a user while preserving history |
+| Endpoint | Access | Success | Description |
+| --- | --- | --- | --- |
+| `GET /api/me` | Active user with a role | 200 | Current profile and role assignments |
+| `GET /api/users` | Global `ADMIN` | 200 | Active users with search, role filter, pagination, and sorting |
+| `GET /api/users/{id}` | Global `ADMIN` | 200 | User profile, including blocked users |
+| `POST /api/users` | Global `ADMIN` | 201 | Create an account with explicit initial roles |
+| `PUT /api/users/{id}` | Global `ADMIN` | 200 | Update name and enabled status |
+| `DELETE /api/users/{id}` | Global `ADMIN` | 200 | Block a user and retain their roles and audit history |
+| `GET /api/users/{id}/roles` | Global `ADMIN` | 200 | List assignments with their IDs, including for blocked users |
+| `POST /api/users/{id}/roles` | Global `ADMIN` | 201 | Grant one assignment and return it |
+| `DELETE /api/users/{id}/roles/{roleId}` | Global `ADMIN` | 204 | Revoke the specified assignment and retain its audit history |
 
-Use the session cookie obtained through Microsoft login for API calls. Examples:
+A role is one of `ADMIN`, `EXPERT`, or `PARTICIPANT`. A null `competitionId`
+represents a global assignment. A competition-scoped assignment grants no
+global privileges. Role creation accepts only global assignments until AA-13.
+User creation requires a nonempty array of distinct assignments and commits
+the user, roles, and audit together. The API returns 409 for an assignment
+already present in the same scope and for attempts to block or revoke the
+global ADMIN role from the last active global administrator. Blocking and
+revocation use the same PostgreSQL transaction lock.
+
+Use the session cookie obtained through Microsoft sign-in for API calls.
 
 ```bash
 curl -b cookies.txt 'http://localhost:8080/api/me'
-curl -b cookies.txt 'http://localhost:8080/api/users?search=aitu&role=EXPERT&page=0&size=20&sortBy=name&direction=asc'
+curl -b cookies.txt 'http://localhost:8080/api/users?role=EXPERT&page=0&size=20&sortBy=name&direction=asc'
 curl -b cookies.txt -H 'Content-Type: application/json' \
-  -d '{"email":"expert@aitu.kz","name":"Expert Name","role":"EXPERT"}' \
+  -d '{"email":"expert@aitu.kz","name":"Expert Name","roles":[{"role":"EXPERT","competitionId":null}]}' \
   'http://localhost:8080/api/users'
+curl -b cookies.txt -H 'Content-Type: application/json' \
+  -d '{"role":"PARTICIPANT","competitionId":null}' \
+  "http://localhost:8080/api/users/$user_id/roles"
 ```
 
-The list response contains `data` and `pagination` with `page`, `size`,
-`totalElements`, and `totalPages`. Page numbers start at zero. By default the
-API uses page `0`, size `20`, and descending `createdAt` sorting. Role and status
-changes are stored in `user_audit_logs`. The last active administrator cannot
-be demoted or deactivated. Email format is validated, but the domain is not
-restricted at this stage.
-Access checks read the current role and status from the database on every
-protected request, so role changes and deactivation take effect for existing
-sessions on the next request.
+Profile responses use `roles: [{"role":"EXPERT","competitionId":null}]`.
+Role management endpoints include the assignment UUID as `id`. Use it as
+`roleId` when revoking the assignment. The role list is empty for an existing
+user without roles. A missing or deleted user, or an assignment outside the
+specified user's account, returns 404.
 
-Controller errors use the same response shape, including unexpected failures
-returned as `500`. Validation errors include the affected fields in
-`fieldErrors`; for other errors it is empty. Authentication and authorization
-errors use Spring Security defaults.
+The users list includes active accounts without roles when the `role` filter
+is absent. When present, the filter matches any assignment of the requested
+role, including competition assignments. The response wraps `data` and
+`pagination` with `page`, `size`, `totalElements`, and `totalPages`.
+Page numbers start at zero. Defaults are page 0, size 20, and descending
+`createdAt` sorting.
+
+Controller errors share the following shape. Structural validation fills
+`fieldErrors`. Other controller errors use an empty map. Authentication and
+authorization errors use Spring Security defaults. A request without a session
+redirects to Microsoft sign-in.
 
 ```json
 {
@@ -62,6 +89,17 @@ errors use Spring Security defaults.
   "error": "Bad Request",
   "message": "Validation failed",
   "path": "/api/users",
-  "fieldErrors": {"email": "Email must be valid"}
+  "fieldErrors": {"roles": "At least one role is required"}
 }
 ```
+
+## Tests
+
+From the repository root, run `mvn -f backend/pom.xml test` for the unit and
+MockMvc suite. For the PostgreSQL integration suite, start a dedicated test
+database, set `AITU_AWARDS_TEST_DB_URL`, `AITU_AWARDS_TEST_DB_USER`, and
+`AITU_AWARDS_TEST_DB_PASSWORD`, then run
+`mvn -f backend/pom.xml -Dtest=UserRolesPostgresIT test`.
+The integration suite creates and removes its own randomly named schema. The
+test account needs permission to create schemas in the test database. Use a
+separate test database for this suite.

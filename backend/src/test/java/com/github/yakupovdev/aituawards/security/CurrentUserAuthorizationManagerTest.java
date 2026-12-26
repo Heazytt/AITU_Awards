@@ -1,6 +1,5 @@
 package com.github.yakupovdev.aituawards.security;
 
-import com.github.yakupovdev.aituawards.model.enums.Role;
 import com.github.yakupovdev.aituawards.security.principal.UserPrincipal;
 import com.github.yakupovdev.aituawards.service.UserService;
 import org.junit.jupiter.api.Test;
@@ -12,7 +11,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,7 +35,7 @@ class CurrentUserAuthorizationManagerTest {
     void demotedAdminLosesAccessOnNextRequest() {
         UUID userId = UUID.randomUUID();
         Authentication authentication = authentication(userId);
-        when(userService.findActiveRole(userId)).thenReturn(Optional.of(Role.EXPERT));
+        when(userService.isActiveUserWithRoles(userId)).thenReturn(true);
 
         assertFalse(manager.activeAdmin().authorize(() -> authentication, context).isGranted());
         assertTrue(manager.activeUser().authorize(() -> authentication, context).isGranted());
@@ -47,7 +45,6 @@ class CurrentUserAuthorizationManagerTest {
     void disabledUserCannotUseExistingSession() {
         UUID userId = UUID.randomUUID();
         Authentication authentication = authentication(userId);
-        when(userService.findActiveRole(userId)).thenReturn(Optional.empty());
 
         assertFalse(manager.activeAdmin().authorize(() -> authentication, context).isGranted());
         assertFalse(manager.activeUser().authorize(() -> authentication, context).isGranted());
@@ -57,7 +54,7 @@ class CurrentUserAuthorizationManagerTest {
     void newlyPromotedAdminGainsAccessOnNextRequest() {
         UUID userId = UUID.randomUUID();
         Authentication authentication = authentication(userId);
-        when(userService.findActiveRole(userId)).thenReturn(Optional.of(Role.ADMIN));
+        when(userService.isActiveGlobalAdmin(userId)).thenReturn(true);
 
         assertTrue(manager.activeAdmin().authorize(() -> authentication, context).isGranted());
     }
