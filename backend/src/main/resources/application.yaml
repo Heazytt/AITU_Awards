@@ -34,6 +34,7 @@ spring:
             client-secret: ${MICROSOFT_CLIENT_SECRET}
             client-authentication-method: client_secret_post
             authorization-grant-type: authorization_code
+            # Spring Security includes the servlet context path in {baseUrl}.
             redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
             scope:
               - openid

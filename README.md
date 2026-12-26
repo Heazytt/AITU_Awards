@@ -128,14 +128,14 @@ The Microsoft Entra ID credentials listed below are still awaiting provision by 
 
 1. Create the PostgreSQL database `aitu-awards` and configure a database user.
 2. Set `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` in your shell or IDE using [.env.example](.env.example) as a reference. `SERVER_PORT` defaults to `8080`.
-3. Set `MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, and `MICROSOFT_CLIENT_SECRET` for a Microsoft Entra ID Web app registration. For the default local port, register `http://localhost:8080/login/oauth2/code/microsoft` as its redirect URI.
+3. Set `MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, and `MICROSOFT_CLIENT_SECRET` for a Microsoft Entra ID Web app registration. For the default local port, register `http://localhost:8080/api/login/oauth2/code/microsoft` as its redirect URI.
 4. Run the backend from the repository root:
 
 ```sh
 mvn -f backend/pom.xml spring-boot:run
 ```
 
-The root `.env` file is not loaded automatically; its values must be supplied to the backend process. Flyway applies the available migration on startup, and Hibernate validates the schema. Backend Microsoft sign-in starts at [the local OAuth2 endpoint](http://localhost:8080/oauth2/authorization/microsoft). API documentation is available at [Swagger UI](http://localhost:8080/swagger-ui/index.html).
+The root `.env` file is not loaded automatically; its values must be supplied to the backend process. Flyway applies the available migration on startup, and Hibernate validates the schema. Backend Microsoft sign-in starts at [the local OAuth2 endpoint](http://localhost:8080/api/oauth2/authorization/microsoft). API documentation is available at [Swagger UI](http://localhost:8080/api/swagger-ui/index.html).
 
 <h3 align="center">Verification</h3>
 

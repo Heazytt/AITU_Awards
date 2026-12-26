@@ -23,6 +23,7 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
+                        // Match paths within the servlet context. Public URLs include /api.
                         .requestMatchers(
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**"
