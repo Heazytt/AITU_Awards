@@ -50,10 +50,10 @@ public class UserController {
     private final UserService service;
 
     @Operation(summary = "Get current user profile",
-            description = "Returns the profile of the user signed in through Microsoft.")
+            description = "Returns the current profile and role assignments. An active account with at least one role is required.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Current user profile"),
-            @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content),
+            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
             @ApiResponse(responseCode = "403", description = "User is disabled",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
     })
@@ -64,14 +64,14 @@ public class UserController {
     }
 
     @Operation(summary = "List active users",
-            description = "ADMIN only. Search by name or email, filter by role, and sort by name or creation date. "
+            description = "Global ADMIN only. Search by name or email, filter by any assignment of a role, and sort by name or creation date. "
                     + "Page defaults to 0, size to 20, and sorting to createdAt descending.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Paginated active users"),
             @ApiResponse(responseCode = "400", description = "Invalid filter, pagination, or sort parameters",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content),
-            @ApiResponse(responseCode = "403", description = "ADMIN role required", content = @Content)
+            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content)
     })
     @GetMapping("/users")
     public ResponseEntity<PaginationResponseDto<GetUserResponseDto>> getUsers(
@@ -80,13 +80,13 @@ public class UserController {
     }
 
     @Operation(summary = "Get user by ID",
-            description = "ADMIN only. Includes deactivated users.")
+            description = "Global ADMIN only. Includes deactivated users.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "User profile"),
             @ApiResponse(responseCode = "400", description = "Invalid user ID",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content),
-            @ApiResponse(responseCode = "403", description = "ADMIN role required", content = @Content),
+            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
             @ApiResponse(responseCode = "404", description = "User not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
     })
@@ -97,34 +97,35 @@ public class UserController {
     }
 
     @Operation(summary = "Create user",
-            description = "ADMIN only. Creates an account without a password; Microsoft identity is linked on first sign-in.")
+            description = "Global ADMIN only. Creates an account with one or more distinct role assignments. Leave competitionId null until AA-13. Microsoft identity is linked on first sign-in.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "User created"),
             @ApiResponse(responseCode = "400", description = "Invalid user data",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content),
-            @ApiResponse(responseCode = "403", description = "ADMIN role required", content = @Content),
-            @ApiResponse(responseCode = "409", description = "Email or Microsoft identity already used",
+            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
+            @ApiResponse(responseCode = "409", description = "Email already used",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
     })
     @PostMapping("/users")
     public ResponseEntity<GetUserResponseDto> createUser(
+            @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody CreateUserRequestDto request
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.createUser(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.createUser(request, principal.getUserId()));
     }
 
     @Operation(summary = "Update user",
-            description = "ADMIN only. Updates name, role, and enabled status. Email and Microsoft identity cannot be changed.")
+            description = "Global ADMIN only. Updates name and enabled status. Role assignments are managed separately. Email and Microsoft identity cannot be changed.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "User updated"),
             @ApiResponse(responseCode = "400", description = "Invalid user ID or data",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content),
-            @ApiResponse(responseCode = "403", description = "ADMIN role required", content = @Content),
+            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
             @ApiResponse(responseCode = "404", description = "User not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "409", description = "Cannot remove the last active administrator",
+            @ApiResponse(responseCode = "409", description = "Cannot remove the last active global administrator",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
     })
     @PutMapping("/users/{id}")
@@ -136,16 +137,16 @@ public class UserController {
     }
 
     @Operation(summary = "Deactivate user",
-            description = "ADMIN only. Keeps the user and related history. The last active administrator cannot be deactivated.")
+            description = "Global ADMIN only. Keeps the user and related history. The last active global administrator cannot be deactivated.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "User deactivated"),
             @ApiResponse(responseCode = "400", description = "Invalid user ID",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content),
-            @ApiResponse(responseCode = "403", description = "ADMIN role required", content = @Content),
+            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
             @ApiResponse(responseCode = "404", description = "User not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "409", description = "Cannot deactivate the last active administrator",
+            @ApiResponse(responseCode = "409", description = "Cannot deactivate the last active global administrator",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
     })
     @DeleteMapping("/users/{id}")

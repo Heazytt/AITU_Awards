@@ -1,6 +1,7 @@
 package com.github.yakupovdev.aituawards.model.entity;
 
 import com.github.yakupovdev.aituawards.model.enums.Role;
+import com.github.yakupovdev.aituawards.model.enums.UserAuditAction;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -46,6 +47,13 @@ public class UserAuditLog {
     @Column(name = "new_enabled")
     private Boolean newEnabled;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "action", length = 32)
+    private UserAuditAction action;
+
+    @Column(name = "competition_id")
+    private UUID competitionId;
+
     @Column(name = "occurred_at", nullable = false, updatable = false)
     private Instant occurredAt;
 
@@ -58,6 +66,14 @@ public class UserAuditLog {
         this.newRole = newRole;
         this.previousEnabled = previousEnabled;
         this.newEnabled = newEnabled;
+    }
+
+    public UserAuditLog(UUID actorUserId, UUID targetUserId, UserAuditAction action,
+                        Role role, UUID competitionId) {
+        this(actorUserId, targetUserId, action == UserAuditAction.ROLE_REVOKED ? role : null,
+                action == UserAuditAction.ROLE_GRANTED ? role : null, null, null);
+        this.action = action;
+        this.competitionId = competitionId;
     }
 
     @PrePersist

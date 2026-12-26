@@ -1,6 +1,5 @@
 package com.github.yakupovdev.aituawards.security;
 
-import com.github.yakupovdev.aituawards.model.enums.Role;
 import com.github.yakupovdev.aituawards.security.principal.UserPrincipal;
 import com.github.yakupovdev.aituawards.service.UserService;
 import lombok.RequiredArgsConstructor;
@@ -10,8 +9,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.stereotype.Component;
 
-import java.util.Optional;
-import java.util.function.Supplier;
+import java.util.UUID;
+import java.util.function.Predicate;
 
 @Component
 @RequiredArgsConstructor
@@ -20,20 +19,20 @@ public class CurrentUserAuthorizationManager {
     private final UserService userService;
 
     public AuthorizationManager<RequestAuthorizationContext> activeUser() {
-        return (authentication, context) -> new AuthorizationDecision(currentRole(authentication).isPresent());
+        return authorize(userService::isActiveUserWithRoles);
     }
 
     public AuthorizationManager<RequestAuthorizationContext> activeAdmin() {
-        return (authentication, context) ->
-                new AuthorizationDecision(currentRole(authentication).filter(Role.ADMIN::equals).isPresent());
+        return authorize(userService::isActiveGlobalAdmin);
     }
 
-    private Optional<Role> currentRole(Supplier<? extends Authentication> authentication) {
-        Authentication current = authentication.get();
-        if (current == null || !current.isAuthenticated()
-                || !(current.getPrincipal() instanceof UserPrincipal principal)) {
-            return Optional.empty();
-        }
-        return userService.findActiveRole(principal.getUserId());
+    private AuthorizationManager<RequestAuthorizationContext> authorize(Predicate<UUID> hasAccess) {
+        return (authentication, context) -> {
+            Authentication current = authentication.get();
+            return new AuthorizationDecision(current != null && current.isAuthenticated()
+                    && current.getPrincipal() instanceof UserPrincipal principal
+                    && principal.getUserId() != null
+                    && hasAccess.test(principal.getUserId()));
+        };
     }
 }

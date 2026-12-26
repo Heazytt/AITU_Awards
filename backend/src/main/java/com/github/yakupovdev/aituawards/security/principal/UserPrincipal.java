@@ -7,6 +7,7 @@ import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 import java.util.Collection;
+import java.util.Set;
 import java.util.UUID;
 
 @Getter
@@ -15,13 +16,13 @@ public class UserPrincipal extends DefaultOidcUser {
     private static final long serialVersionUID = 1L;
 
     private final UUID userId;
-    private final Role role;
+    private final Set<Role> roles;
 
-    public UserPrincipal(UUID userId, Role role,
+    public UserPrincipal(UUID userId, Set<Role> roles,
                          Collection<? extends GrantedAuthority> authorities,
                          OidcUser oidcUser) {
         super(authorities, oidcUser.getIdToken(), oidcUser.getUserInfo());
         this.userId = userId;
-        this.role = role;
+        this.roles = Set.copyOf(roles);
     }
 }

@@ -6,22 +6,27 @@ import com.github.yakupovdev.aituawards.exception.ForbiddenException;
 import com.github.yakupovdev.aituawards.exception.NotFoundException;
 import com.github.yakupovdev.aituawards.mapper.UserMapper;
 import com.github.yakupovdev.aituawards.model.dto.user.UserDto;
+import com.github.yakupovdev.aituawards.model.dto.user.UserRoleDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRequestDto;
+import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRoleRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.GetUsersRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.UpdateUserRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.DeleteUserResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetMeResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetUserResponseDto;
+import com.github.yakupovdev.aituawards.model.dto.user.response.UserRoleSummaryDto;
 import com.github.yakupovdev.aituawards.model.entity.User;
 import com.github.yakupovdev.aituawards.model.enums.Role;
 import com.github.yakupovdev.aituawards.repository.UserRepository;
 import com.github.yakupovdev.aituawards.service.UserAuditLogService;
+import com.github.yakupovdev.aituawards.service.UserRoleService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -30,21 +35,19 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class UserServiceImplTest {
+
+    private static final CreateUserRoleRequestDto EXPERT = new CreateUserRoleRequestDto(Role.EXPERT, null);
+    private static final CreateUserRoleRequestDto PARTICIPANT = new CreateUserRoleRequestDto(Role.PARTICIPANT, null);
 
     @Mock
     private UserRepository userRepository;
@@ -53,148 +56,165 @@ class UserServiceImplTest {
     private UserAuditLogService auditLogService;
 
     @Mock
+    private UserRoleService userRoleService;
+
+    @Mock
     private UserMapper userMapper;
 
     @InjectMocks
     private UserServiceImpl service;
 
     @Test
-    void microsoftLoginLinksPrecreatedAccountWithoutChangingItsRole() {
+    void microsoftLoginLinksPrecreatedAccountWithoutChangingItsRoles() {
         UUID tenantId = UUID.randomUUID();
         UUID objectId = UUID.randomUUID();
-        User user = user(Role.EXPERT);
+        User user = user();
         user.setEmail("expert@aitu.kz");
-        UserDto dto = new UserDto(user.getId(), user.getDisplayName(), user.getEmail(), Role.EXPERT, false);
+        var roles = List.of(assignment(user.getId(), Role.EXPERT), assignment(user.getId(), Role.ADMIN));
+        UserDto dto = new UserDto(user.getId(), user.getDisplayName(), user.getEmail(), roles, false);
 
-        when(userRepository.findByMicrosoftTenantIdAndMicrosoftObjectId(tenantId, objectId))
-                .thenReturn(Optional.empty());
-        when(userRepository.findByEmailIgnoreCase("expert@aitu.kz")).thenReturn(Optional.of(user));
+        when(userRepository.findByEmailForUpdate("expert@aitu.kz")).thenReturn(Optional.of(user));
         when(userRepository.saveAndFlush(user)).thenReturn(user);
-        when(userMapper.toUserDto(user)).thenReturn(dto);
+        when(userRoleService.getRoles(user.getId())).thenReturn(roles);
+        when(userMapper.toUserDto(user, roles)).thenReturn(dto);
 
         assertEquals(dto, service.getOrCreateMicrosoftUser(tenantId, objectId,
                 "Name from Microsoft", "EXPERT@AITU.KZ"));
         assertEquals(tenantId, user.getMicrosoftTenantId());
         assertEquals(objectId, user.getMicrosoftObjectId());
-        assertEquals(Role.EXPERT, user.getRole());
         assertEquals("Existing name", user.getDisplayName());
-        verify(auditLogService, never()).recordChange(any(), any(), any(), any(), any());
+        verify(userRoleService, never()).grantRole(any(), any(), any());
+        verifyNoInteractions(auditLogService);
     }
 
     @Test
     void duplicateEmailIsRejectedBeforeCreate() {
         when(userRepository.existsByEmailIgnoreCase("expert@aitu.kz")).thenReturn(true);
 
-        ConflictException exception = assertThrows(ConflictException.class,
-                () -> service.createUser(new CreateUserRequestDto("EXPERT@AITU.KZ", "Expert", Role.EXPERT)));
+        ConflictException exception = assertThrows(ConflictException.class, () -> service.createUser(
+                new CreateUserRequestDto("EXPERT@AITU.KZ", "Expert", List.of(EXPERT)), UUID.randomUUID()));
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatus());
         verify(userRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(auditLogService);
     }
 
     @Test
-    void createUserNormalizesInputAndRecordsCreation() {
-        User saved = user(Role.EXPERT);
-        GetUserResponseDto response = new GetUserResponseDto(saved.getId(), "expert@aitu.kz",
-                "Expert", Role.EXPERT, true, null);
-        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> {
-            User candidate = invocation.getArgument(0);
-            ReflectionTestUtils.setField(candidate, "id", saved.getId());
-            return candidate;
-        });
-        when(userMapper.toGetUserResponseDto(any(User.class))).thenReturn(response);
+    void createUserNormalizesInputGrantsExplicitRolesAndRecordsCreation() {
+        UUID id = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        var requestedRoles = List.of(EXPERT, PARTICIPANT);
+        var roles = List.of(assignment(id, Role.EXPERT), assignment(id, Role.PARTICIPANT));
+        var response = new GetUserResponseDto(id, "expert@aitu.kz", "Expert",
+                List.of(new UserRoleSummaryDto(Role.EXPERT, null), new UserRoleSummaryDto(Role.PARTICIPANT, null)),
+                true, null);
+        stubInsert(id);
+        when(userRoleService.grantRole(id, EXPERT, actor)).thenReturn(roles.get(0));
+        when(userRoleService.grantRole(id, PARTICIPANT, actor)).thenReturn(roles.get(1));
+        when(userMapper.toGetUserResponseDto(any(User.class), eq(roles))).thenReturn(response);
 
-        GetUserResponseDto result = service.createUser(
-                new CreateUserRequestDto(" EXPERT@AITU.KZ ", " Expert ", Role.EXPERT));
+        assertEquals(response, service.createUser(
+                new CreateUserRequestDto(" EXPERT@AITU.KZ ", " Expert ", requestedRoles), actor));
 
-        ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
+        var user = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(user.capture());
         assertEquals("expert@aitu.kz", user.getValue().getEmail());
         assertEquals("Expert", user.getValue().getDisplayName());
-        assertEquals(Role.EXPERT, user.getValue().getRole());
-        assertEquals(response, result);
-        verify(auditLogService).recordChange(saved.getId(), null, Role.EXPERT, null, true);
+        verify(userRoleService).validateInitialRoles(requestedRoles);
+        verify(auditLogService).recordStatusChange(id, null, true);
     }
 
     @Test
-    void getMeReturnsMappedCurrentUser() {
-        User user = user(Role.PARTICIPANT);
+    void unknownIntegrityViolationIsPreserved() {
+        var original = new DataIntegrityViolationException("unrelated check");
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(original);
+
+        assertSame(original, assertThrows(DataIntegrityViolationException.class, () -> service.createUser(
+                new CreateUserRequestDto("expert@aitu.kz", "Expert", List.of(EXPERT)), UUID.randomUUID())));
+        verify(userRoleService, never()).grantRole(any(), any(), any());
+        verifyNoInteractions(auditLogService);
+    }
+
+    @Test
+    void getMeReturnsMappedCurrentUserWithRoles() {
+        User user = user();
         user.setEmail("user@aitu.kz");
-        GetMeResponseDto response = new GetMeResponseDto(user.getId(), "user@aitu.kz",
-                "Existing name", Role.PARTICIPANT, null);
+        var roles = List.of(assignment(user.getId(), Role.PARTICIPANT));
+        var response = new GetMeResponseDto(user.getId(), "user@aitu.kz", "Existing name",
+                List.of(new UserRoleSummaryDto(Role.PARTICIPANT, null)), null);
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-        when(userMapper.toGetMeResponseDto(user)).thenReturn(response);
+        when(userRoleService.getRoles(user.getId())).thenReturn(roles);
+        when(userMapper.toGetMeResponseDto(user, roles)).thenReturn(response);
 
         assertEquals(response, service.getMe(user.getId()));
-        verify(userMapper).toGetMeResponseDto(user);
+        verify(userMapper).toGetMeResponseDto(user, roles);
     }
 
     @Test
     void getUserByIdThrowsNotFoundForMissingUser() {
-        UUID missingId = UUID.randomUUID();
-        when(userRepository.findById(missingId)).thenReturn(Optional.empty());
-
-        assertThrows(NotFoundException.class, () -> service.getUserById(missingId));
-        verifyNoInteractions(userMapper);
+        assertThrows(NotFoundException.class, () -> service.getUserById(UUID.randomUUID()));
+        verifyNoInteractions(userMapper, userRoleService);
     }
 
     @Test
-    void listMapsPageAndAppliesNameSort() {
-        User user = user(Role.EXPERT);
-        GetUserResponseDto dto = new GetUserResponseDto(user.getId(), "expert@aitu.kz",
-                user.getDisplayName(), Role.EXPERT, true, null);
+    void listMapsPageAndAppliesNameSortWithBatchedRoles() {
+        User user = user();
+        var roles = List.of(assignment(user.getId(), Role.EXPERT));
+        var dto = new GetUserResponseDto(user.getId(), "expert@aitu.kz", user.getDisplayName(),
+                List.of(new UserRoleSummaryDto(Role.EXPERT, null)), true, null);
         when(userRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(user), PageRequest.of(0, 5), 1));
-        when(userMapper.toGetUserResponseDto(user)).thenReturn(dto);
+        when(userRoleService.getRolesByUserIds(List.of(user.getId()))).thenReturn(Map.of(user.getId(), roles));
+        when(userMapper.toGetUserResponseDto(user, roles)).thenReturn(dto);
 
-        var result = service.getUsers(new GetUsersRequestDto(" AITU ", Role.EXPERT,
-                0, 5, "name", "asc"));
+        var result = service.getUsers(new GetUsersRequestDto(" AITU ", Role.EXPERT, 0, 5, "name", "asc"));
 
         assertEquals(List.of(dto), result.data());
         assertEquals(0, result.pagination().page());
         assertEquals(1, result.pagination().totalElements());
-        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        var pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(userRepository).findAll(any(Specification.class), pageable.capture());
         assertEquals("displayName", pageable.getValue().getSort().iterator().next().getProperty());
         assertTrue(pageable.getValue().getSort().iterator().next().isAscending());
+        verify(userRoleService, never()).getRoles(any());
     }
 
     @Test
-    void lastActiveAdminCannotBeDemoted() {
-        User admin = user(Role.ADMIN);
-        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
-        when(userRepository.findActiveByRoleForUpdate(Role.ADMIN)).thenReturn(List.of(admin));
+    void lastActiveAdminCannotLoseGlobalAdminRole() {
+        UUID id = UUID.randomUUID();
+        when(userRepository.existsActiveUserWithGlobalRole(id, Role.ADMIN)).thenReturn(true);
 
-        ConflictException exception = assertThrows(ConflictException.class,
-                () -> service.updateUser(admin.getId(),
-                        new UpdateUserRequestDto("Admin", Role.EXPERT, true)));
+        ConflictException exception = assertThrows(ConflictException.class, () -> service.preventLastAdminRemoval(id));
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatus());
-        assertEquals(Role.ADMIN, admin.getRole());
-        verify(userRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(auditLogService);
     }
 
     @Test
-    void roleChangeIsRecordedWhenAnotherAdminRemains() {
-        User admin = user(Role.ADMIN);
-        User otherAdmin = user(Role.ADMIN);
-        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
-        when(userRepository.findActiveByRoleForUpdate(Role.ADMIN)).thenReturn(List.of(admin, otherAdmin));
+    void blocksAdminWhenAnotherAdminRemainsAndKeepsAssignments() {
+        User admin = user();
+        var roles = List.of(assignment(admin.getId(), Role.ADMIN));
+        when(userRepository.findByIdForUpdate(admin.getId())).thenReturn(Optional.of(admin));
+        when(userRepository.existsActiveUserWithGlobalRole(admin.getId(), Role.ADMIN)).thenReturn(true);
+        when(userRepository.existsOtherActiveUserWithGlobalRole(admin.getId(), Role.ADMIN)).thenReturn(true);
         when(userRepository.saveAndFlush(admin)).thenReturn(admin);
+        when(userRoleService.getRoles(admin.getId())).thenReturn(roles);
 
-        service.updateUser(admin.getId(), new UpdateUserRequestDto("Renamed", Role.EXPERT, true));
+        service.updateUser(admin.getId(), new UpdateUserRequestDto("Renamed", false));
 
-        assertEquals(Role.EXPERT, admin.getRole());
-        verify(auditLogService).recordChange(admin.getId(), Role.ADMIN, Role.EXPERT, true, true);
+        assertTrue(admin.isBlocked());
+        verify(userMapper).toGetUserResponseDto(admin, roles);
+        verify(userRoleService, never()).revokeRole(any(), any());
+        verify(auditLogService).recordStatusChange(admin.getId(), true, false);
     }
 
     @Test
-    void updateNameWithoutRoleOrStatusChangeDoesNotWriteAuditLog() {
-        User user = user(Role.EXPERT);
-        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+    void updateNameWithoutStatusChangeDoesNotWriteAuditLog() {
+        User user = user();
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
         when(userRepository.saveAndFlush(user)).thenReturn(user);
 
-        service.updateUser(user.getId(), new UpdateUserRequestDto(" New Name ", Role.EXPERT, true));
+        service.updateUser(user.getId(), new UpdateUserRequestDto(" New Name ", true));
 
         assertEquals("New Name", user.getDisplayName());
         verifyNoInteractions(auditLogService);
@@ -202,8 +222,8 @@ class UserServiceImplTest {
 
     @Test
     void deleteDeactivatesUserAndRecordsStatusChange() {
-        User user = user(Role.PARTICIPANT);
-        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        User user = user();
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
         when(userRepository.saveAndFlush(user)).thenReturn(user);
 
         service.deleteUser(user.getId());
@@ -211,16 +231,15 @@ class UserServiceImplTest {
         assertTrue(user.isBlocked());
         assertFalse(user.isDeleted());
         verify(userRepository).saveAndFlush(user);
-        verify(auditLogService).recordChange(user.getId(), Role.PARTICIPANT,
-                Role.PARTICIPANT, true, false);
+        verify(auditLogService).recordStatusChange(user.getId(), true, false);
     }
 
     @Test
     void deleteAlreadyBlockedUserIsIdempotent() {
-        User user = user(Role.PARTICIPANT);
+        User user = user();
         user.setBlocked(true);
-        DeleteUserResponseDto response = new DeleteUserResponseDto(user.getId(), false);
-        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        var response = new DeleteUserResponseDto(user.getId(), false);
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
         when(userMapper.toDeleteUserResponseDto(user)).thenReturn(response);
 
         assertEquals(response, service.deleteUser(user.getId()));
@@ -232,32 +251,46 @@ class UserServiceImplTest {
     void firstMicrosoftLoginCreatesParticipantAndRecordsCreation() {
         UUID tenantId = UUID.randomUUID();
         UUID objectId = UUID.randomUUID();
-        when(userRepository.findByMicrosoftTenantIdAndMicrosoftObjectId(tenantId, objectId))
-                .thenReturn(Optional.empty());
-        when(userRepository.findByEmailIgnoreCase("new@aitu.kz")).thenReturn(Optional.empty());
-        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> {
-            User user = invocation.getArgument(0);
-            ReflectionTestUtils.setField(user, "id", UUID.randomUUID());
-            return user;
-        });
+        UUID userId = UUID.randomUUID();
+        stubInsert(userId);
+        when(userRoleService.grantRole(userId, PARTICIPANT, null))
+                .thenReturn(assignment(userId, Role.PARTICIPANT));
 
         service.getOrCreateMicrosoftUser(tenantId, objectId, "New User", "NEW@AITU.KZ");
 
-        ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
+        var user = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(user.capture());
         assertEquals("new@aitu.kz", user.getValue().getEmail());
-        assertEquals(Role.PARTICIPANT, user.getValue().getRole());
         assertEquals(tenantId, user.getValue().getMicrosoftTenantId());
         assertEquals(objectId, user.getValue().getMicrosoftObjectId());
-        verify(auditLogService).recordChange(user.getValue().getId(), null,
-                Role.PARTICIPANT, null, true);
+        verify(userRoleService).grantRole(userId, PARTICIPANT, null);
+        verify(auditLogService).recordStatusChange(userId, null, true);
+    }
+
+    @Test
+    void linkedUserWithoutRolesCannotSignInAndParticipantIsNotRestored() {
+        UUID tenantId = UUID.randomUUID();
+        UUID objectId = UUID.randomUUID();
+        User user = user();
+        user.setMicrosoftTenantId(tenantId);
+        user.setMicrosoftObjectId(objectId);
+        when(userRepository.findByMicrosoftTenantIdAndMicrosoftObjectId(tenantId, objectId))
+                .thenReturn(Optional.of(user));
+
+        var error = assertThrows(ForbiddenException.class,
+                () -> service.getOrCreateMicrosoftUser(tenantId, objectId, "Name", null));
+
+        assertEquals("User has no assigned roles", error.getMessage());
+        verify(userRepository, never()).saveAndFlush(any());
+        verify(userRoleService, never()).grantRole(any(), any(), any());
+        verifyNoInteractions(auditLogService);
     }
 
     @Test
     void blockedMicrosoftUserCannotSignIn() {
         UUID tenantId = UUID.randomUUID();
         UUID objectId = UUID.randomUUID();
-        User user = user(Role.PARTICIPANT);
+        User user = user();
         user.setBlocked(true);
         when(userRepository.findByMicrosoftTenantIdAndMicrosoftObjectId(tenantId, objectId))
                 .thenReturn(Optional.of(user));
@@ -265,17 +298,22 @@ class UserServiceImplTest {
         assertThrows(ForbiddenException.class,
                 () -> service.getOrCreateMicrosoftUser(tenantId, objectId, "Name", "user@aitu.kz"));
         verify(userRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(userRoleService, auditLogService);
     }
 
     @Test
-    void lastActiveAdminCannotBeDeleted() {
-        User admin = user(Role.ADMIN);
-        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
-        when(userRepository.findActiveByRoleForUpdate(Role.ADMIN)).thenReturn(List.of(admin));
+    void lastActiveAdminCannotBeBlockedThroughDelete() {
+        User admin = user();
+        when(userRepository.findByIdForUpdate(admin.getId())).thenReturn(Optional.of(admin));
+        when(userRepository.existsActiveUserWithGlobalRole(admin.getId(), Role.ADMIN)).thenReturn(true);
 
         assertThrows(ConflictException.class, () -> service.deleteUser(admin.getId()));
         assertFalse(admin.isBlocked());
+        var order = inOrder(userRoleService, userRepository);
+        order.verify(userRoleService).lockAdminChanges();
+        order.verify(userRepository).existsActiveUserWithGlobalRole(admin.getId(), Role.ADMIN);
         verify(userRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(auditLogService);
     }
 
     @Test
@@ -285,11 +323,22 @@ class UserServiceImplTest {
         verify(userRepository, never()).findAll(any(Specification.class), any(Pageable.class));
     }
 
-    private User user(Role role) {
+    private void stubInsert(UUID id) {
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> {
+            User candidate = invocation.getArgument(0);
+            ReflectionTestUtils.setField(candidate, "id", id);
+            return candidate;
+        });
+    }
+
+    private User user() {
         User user = new User();
         ReflectionTestUtils.setField(user, "id", UUID.randomUUID());
         user.setDisplayName("Existing name");
-        user.setRole(role);
         return user;
+    }
+
+    private UserRoleDto assignment(UUID id, Role role) {
+        return new UserRoleDto(UUID.randomUUID(), id, role, null);
     }
 }
