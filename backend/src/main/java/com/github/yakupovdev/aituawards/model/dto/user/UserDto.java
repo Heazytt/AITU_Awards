@@ -1,14 +1,13 @@
 package com.github.yakupovdev.aituawards.model.dto.user;
 
-import com.github.yakupovdev.aituawards.model.enums.Role;
-
+import java.util.List;
 import java.util.UUID;
 
 public record UserDto(
         UUID id,
         String displayName,
         String email,
-        Role role,
+        List<UserRoleDto> roles,
         boolean blocked
 ) {
 }

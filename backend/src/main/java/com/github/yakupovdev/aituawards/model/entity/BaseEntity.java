@@ -1,6 +1,9 @@
 package com.github.yakupovdev.aituawards.model.entity;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Id;
+import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.PrePersist;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -18,35 +21,11 @@ public abstract class BaseEntity {
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
 
-    @Column(name = "created_at", updatable = false, nullable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
-
-    @Column(name = "updated_at")
-    private Instant updatedAt;
-
-    @Column(name = "deleted_at")
-    private Instant deletedAt;
-
-    @Column(name = "deleted", nullable = false)
-    private boolean deleted = false;
 
     @PrePersist
     protected void onCreate() {
-        this.createdAt = Instant.now();
-    }
-
-    @PreUpdate
-    protected void onUpdate() {
-        this.updatedAt = Instant.now();
-    }
-
-    public void softDelete() {
-        this.deleted = true;
-        this.deletedAt = Instant.now();
-    }
-
-    public void restore() {
-        this.deleted = false;
-        this.deletedAt = null;
+        createdAt = Instant.now();
     }
 }

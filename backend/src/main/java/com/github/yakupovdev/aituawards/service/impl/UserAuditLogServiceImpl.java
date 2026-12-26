@@ -2,6 +2,7 @@ package com.github.yakupovdev.aituawards.service.impl;
 
 import com.github.yakupovdev.aituawards.model.entity.UserAuditLog;
 import com.github.yakupovdev.aituawards.model.enums.Role;
+import com.github.yakupovdev.aituawards.model.enums.UserAuditAction;
 import com.github.yakupovdev.aituawards.repository.UserAuditLogRepository;
 import com.github.yakupovdev.aituawards.security.principal.UserPrincipal;
 import com.github.yakupovdev.aituawards.service.UserAuditLogService;
@@ -22,13 +23,18 @@ public class UserAuditLogServiceImpl implements UserAuditLogService {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recordChange(UUID targetUserId, Role previousRole, Role newRole,
-                             Boolean previousEnabled, Boolean newEnabled) {
+    public void recordStatusChange(UUID targetUserId, Boolean previousEnabled, boolean newEnabled) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        UUID actorUserId = authentication != null
+        UUID actorUserId = authentication != null && authentication.isAuthenticated()
                 && authentication.getPrincipal() instanceof UserPrincipal principal
                 ? principal.getUserId() : null;
-        auditLogRepository.save(new UserAuditLog(actorUserId, targetUserId,
-                previousRole, newRole, previousEnabled, newEnabled));
+        auditLogRepository.save(new UserAuditLog(actorUserId, targetUserId, null, null, previousEnabled, newEnabled));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordRoleChange(UUID actorUserId, UUID targetUserId, UserAuditAction action,
+                                 Role role, UUID competitionId) {
+        auditLogRepository.save(new UserAuditLog(actorUserId, targetUserId, action, role, competitionId));
     }
 }

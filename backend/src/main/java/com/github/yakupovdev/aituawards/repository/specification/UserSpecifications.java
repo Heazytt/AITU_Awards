@@ -1,6 +1,7 @@
 package com.github.yakupovdev.aituawards.repository.specification;
 
 import com.github.yakupovdev.aituawards.model.entity.User;
+import com.github.yakupovdev.aituawards.model.entity.UserRole;
 import com.github.yakupovdev.aituawards.model.enums.Role;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -24,9 +25,17 @@ public final class UserSpecifications {
     }
 
     private static Specification<User> hasRole(Role role) {
-        return (root, query, builder) -> role == null
-                ? builder.conjunction()
-                : builder.equal(root.get("role"), role);
+        if (role == null) {
+            return (root, query, builder) -> builder.conjunction();
+        }
+        return (root, query, builder) -> {
+            var hasAssignment = query.subquery(Integer.class);
+            var assignment = hasAssignment.from(UserRole.class);
+            hasAssignment.select(builder.literal(1)).where(
+                    builder.equal(assignment.get("userId"), root.get("id")),
+                    builder.equal(assignment.get("role"), role));
+            return builder.exists(hasAssignment);
+        };
     }
 
     private static Specification<User> containsNameOrEmail(String search) {

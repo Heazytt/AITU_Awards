@@ -2,6 +2,8 @@ package com.github.yakupovdev.aituawards.security.oidc.impl;
 
 import com.github.yakupovdev.aituawards.exception.BusinessException;
 import com.github.yakupovdev.aituawards.model.dto.user.UserDto;
+import com.github.yakupovdev.aituawards.model.dto.user.UserRoleDto;
+import com.github.yakupovdev.aituawards.model.enums.Role;
 import com.github.yakupovdev.aituawards.security.oidc.CustomOidcUserService;
 import com.github.yakupovdev.aituawards.security.principal.UserPrincipal;
 import com.github.yakupovdev.aituawards.service.UserService;
@@ -19,6 +21,7 @@ import org.springframework.util.StringUtils;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -48,10 +51,14 @@ public class CustomOidcUserServiceImpl implements CustomOidcUserService {
             );
         }
 
+        Set<Role> globalRoles = user.roles().stream()
+                .filter(assignment -> assignment.competitionId() == null)
+                .map(UserRoleDto::role)
+                .collect(Collectors.toUnmodifiableSet());
         Set<GrantedAuthority> authorities = new HashSet<>(oidcUser.getAuthorities());
-        authorities.add(new SimpleGrantedAuthority("ROLE_" + user.role().name()));
+        globalRoles.forEach(role -> authorities.add(new SimpleGrantedAuthority("ROLE_" + role.name())));
 
-        return new UserPrincipal(user.id(), user.role(), authorities, oidcUser);
+        return new UserPrincipal(user.id(), globalRoles, authorities, oidcUser);
     }
 
     private UUID requiredUuidClaim(OidcUser user, String name) {

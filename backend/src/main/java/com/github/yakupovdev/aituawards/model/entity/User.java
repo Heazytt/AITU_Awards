@@ -1,10 +1,7 @@
 package com.github.yakupovdev.aituawards.model.entity;
 
-import com.github.yakupovdev.aituawards.model.enums.Role;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
@@ -23,7 +20,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class User extends BaseEntity {
+public class User extends SoftDeletableEntity {
 
     @Column(name = "microsoft_tenant_id")
     private UUID microsoftTenantId;
@@ -36,10 +33,6 @@ public class User extends BaseEntity {
 
     @Column(name = "email", length = 320)
     private String email;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false, length = 32)
-    private Role role = Role.PARTICIPANT;
 
     @Column(name = "blocked", nullable = false)
     private boolean blocked = false;
