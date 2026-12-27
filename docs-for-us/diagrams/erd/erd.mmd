@@ -1,55 +1,148 @@
 erDiagram
+    direction LR
+    %% Реализованные таблицы указаны под именами PostgreSQL. Серым отмечены будущие модули.
 
-    USER {
-        uuid user_id PK
-        string corporate_subject_id UK
-        string full_name
-        string email UK
+    users {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "необязательное"
+        timestamptz deleted_at "необязательное"
+        boolean deleted
+        uuid microsoft_tenant_id "необязательное"
+        uuid microsoft_object_id "необязательное"
+        varchar display_name
+        varchar email UK "необязательное"
+        boolean blocked
     }
 
-    COMPETITION {
-        uuid competition_id PK
-        string title
-        int competition_year
-        datetime submission_deadline
-        datetime evaluation_deadline
-        string status
+    dictionaries {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "необязательное"
+        timestamptz deleted_at "необязательное"
+        boolean deleted
+        varchar type
+        varchar code
+        jsonb title
+        integer sort_order
     }
 
-    USER_ROLE {
-        uuid user_role_id PK
-        uuid user_id FK
+    competitions {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "необязательное"
+        timestamptz deleted_at "необязательное"
+        boolean deleted
+        jsonb title
+        integer start_year
+        integer end_year
+        varchar status
+        uuid copied_from_id FK "необязательное"
+    }
+
+    competition_stages {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "необязательное"
         uuid competition_id FK
-        string role_code
+        varchar stage_type
+        timestamptz starts_at
+        timestamptz ends_at
     }
 
-    NOMINATION {
-        uuid nomination_id PK
+    nominations {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "необязательное"
+        timestamptz deleted_at "необязательное"
+        boolean deleted
         uuid competition_id FK
-        string title
-        string description
+        uuid dictionary_id FK
+        jsonb title
+        jsonb description "необязательное"
+        numeric passing_score
+        boolean requires_application
     }
 
-    RULE_SET {
-        uuid rule_set_id PK
-        uuid competition_id FK
-        int version_number
-        int eligible_start_year
-        int eligible_end_year
-        int block_1_max_score
-        int block_2_max_score
-        int block_3_max_score
-        datetime published_at
-    }
-
-    CRITERION {
-        uuid criterion_id PK
-        uuid rule_set_id FK
+    eligibility_rules {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "необязательное"
         uuid nomination_id FK
-        string block_code
-        string title
-        decimal max_score
+        varchar rule_type
+        jsonb params
+        jsonb description "необязательное"
+        integer sort_order
+    }
+
+    rule_sets {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "необязательное"
+        timestamptz deleted_at "необязательное"
+        boolean deleted
+        uuid competition_id FK
+        integer version_number
+        integer eligible_start_year
+        integer eligible_end_year
+        timestamptz published_at "необязательное"
+    }
+
+    criterion_blocks {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "необязательное"
+        uuid rule_set_id FK
+        varchar code
+        jsonb title
+        numeric max_score
+        integer sort_order
+    }
+
+    criteria {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "необязательное"
+        uuid block_id FK
+        uuid parent_id FK "необязательное"
+        varchar code
+        jsonb title
+        varchar scoring_type
+        numeric score "необязательное"
+        numeric max_score "необязательное"
+        integer max_count "необязательное"
         boolean evidence_required
+        varchar confirmation_source "необязательное"
+        integer sort_order
+    }
+
+    criterion_nominations {
+        uuid id PK
+        timestamptz created_at
+        uuid criterion_id FK
+        uuid nomination_id FK
+    }
+
+    user_roles {
+        uuid id PK
+        timestamptz created_at
+        uuid user_id FK
+        varchar role
+        uuid competition_id FK "необязательное"
+        uuid created_by FK "необязательное"
+    }
+
+    user_audit_logs {
+        uuid id PK
+        uuid actor_user_id FK "необязательное"
+        uuid target_user_id FK
+        varchar previous_role "необязательное"
+        varchar new_role "необязательное"
+        boolean previous_enabled "необязательное"
+        boolean new_enabled "необязательное"
+        timestamptz occurred_at
+        varchar action "необязательное"
+        uuid competition_id FK "необязательное"
     }
 
     APPLICATION {
@@ -144,36 +237,49 @@ erDiagram
         datetime occurred_at
     }
 
-    USER ||--o{ USER_ROLE : имеет
-    COMPETITION ||--o{ USER_ROLE : определяет_область_роли
+    users ||..o{ user_roles : имеет
+    users o|..o{ user_roles : назначает
+    competitions o|..o{ user_roles : ограничивает_роль
+    users o|..o{ user_audit_logs : инициирует
+    users ||..o{ user_audit_logs : является_целью
+    competitions o|..o{ user_audit_logs : задаёт_контекст
+    competitions o|..o{ competitions : источник_копирования
+    competitions ||..o{ competition_stages : содержит_этапы
+    competitions ||..o{ nominations : содержит_номинации
+    dictionaries ||..o{ nominations : задаёт_название
+    nominations ||..o{ eligibility_rules : задаёт_допуск
+    competitions ||..o{ rule_sets : имеет_версии_правил
+    rule_sets ||..o{ criterion_blocks : содержит_блоки
+    criterion_blocks ||..o{ criteria : группирует
+    criteria o|..o{ criteria : родитель_в_том_же_блоке
+    criteria ||..o{ criterion_nominations : применяется
+    nominations ||..o{ criterion_nominations : использует
 
-    COMPETITION ||--o{ NOMINATION : содержит
-    COMPETITION ||--o{ RULE_SET : имеет
-    RULE_SET ||--o{ CRITERION : определяет
-    NOMINATION ||--o{ CRITERION : использует
+    users ||--o{ APPLICATION : подаёт
+    competitions ||--o{ APPLICATION : получает
+    nominations ||--o{ APPLICATION : объединяет
+    rule_sets ||--o{ APPLICATION : применяется_к
 
-    USER ||--o{ APPLICATION : подаёт
-    COMPETITION ||--o{ APPLICATION : получает
-    NOMINATION ||--o{ APPLICATION : объединяет
-    RULE_SET ||--o{ APPLICATION : применяется_к
-
-    USER ||--o{ EMPLOYMENT_PERIOD : имеет
-    USER ||--o{ EMPLOYMENT_PERIOD : подтверждает
+    users ||--o{ EMPLOYMENT_PERIOD : имеет
+    users ||--o{ EMPLOYMENT_PERIOD : подтверждает
 
     APPLICATION ||--o{ EVIDENCE : содержит
-    CRITERION ||--o{ EVIDENCE : подтверждается
+    criteria ||--o{ EVIDENCE : подтверждается
     EVIDENCE ||--|{ EVIDENCE_VERSION : имеет_версии
-    USER ||--o{ EVIDENCE_VERSION : загружает
+    users ||--o{ EVIDENCE_VERSION : загружает
 
     APPLICATION ||--o{ EXPERT_ASSIGNMENT : проверяется_через
-    CRITERION ||--o{ EXPERT_ASSIGNMENT : задаёт_область_проверки
-    USER ||--o{ EXPERT_ASSIGNMENT : назначается_экспертом
+    criteria ||--o{ EXPERT_ASSIGNMENT : задаёт_область_проверки
+    users ||--o{ EXPERT_ASSIGNMENT : назначается_экспертом
     EXPERT_ASSIGNMENT ||--o{ EVALUATION : имеет_ревизии
 
     EVIDENCE_VERSION ||--o{ AI_CHECK : проходит_проверку
-    CRITERION ||--o{ AI_CHECK : задаёт_контекст_правил
+    criteria ||--o{ AI_CHECK : задаёт_контекст_правил
 
     APPLICATION ||--o{ COMMISSION_DECISION : получает
-    USER ||--o{ COMMISSION_DECISION : вносит
+    users ||--o{ COMMISSION_DECISION : вносит
 
-    USER o|--o{ AUDIT_LOG : совершает_действие
+    users o|--o{ AUDIT_LOG : совершает_действие
+
+    classDef planned fill:#eef1f5,stroke:#748094,color:#242c38
+    class APPLICATION,EMPLOYMENT_PERIOD,EVIDENCE,EVIDENCE_VERSION,EXPERT_ASSIGNMENT,EVALUATION,AI_CHECK,COMMISSION_DECISION,AUDIT_LOG planned

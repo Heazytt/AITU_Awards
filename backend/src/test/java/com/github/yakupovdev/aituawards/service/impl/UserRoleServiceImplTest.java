@@ -7,11 +7,15 @@ import com.github.yakupovdev.aituawards.mapper.UserRoleMapper;
 import com.github.yakupovdev.aituawards.mapper.UserRoleMapperImpl;
 import com.github.yakupovdev.aituawards.model.dto.user.UserRoleDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRoleRequestDto;
+import com.github.yakupovdev.aituawards.model.entity.Competition;
+import com.github.yakupovdev.aituawards.model.entity.User;
 import com.github.yakupovdev.aituawards.model.entity.UserRole;
 import com.github.yakupovdev.aituawards.model.enums.Role;
 import com.github.yakupovdev.aituawards.model.enums.UserAuditAction;
 import com.github.yakupovdev.aituawards.repository.UserRoleRepository;
+import com.github.yakupovdev.aituawards.service.CompetitionService;
 import com.github.yakupovdev.aituawards.service.UserAuditLogService;
+import jakarta.persistence.EntityManager;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +25,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -45,6 +50,12 @@ class UserRoleServiceImplTest {
     @Mock
     private UserAuditLogService audit;
 
+    @Mock
+    private CompetitionService competitions;
+
+    @Mock
+    private EntityManager entityManager;
+
     @InjectMocks
     private UserRoleServiceImpl service;
 
@@ -63,29 +74,47 @@ class UserRoleServiceImplTest {
     }
 
     @Test
-    void rejectsCompetitionIdBeforeWriting() {
+    void rejectsMissingCompetitionBeforeWriting() {
         var request = new CreateUserRoleRequestDto(Role.EXPERT, UUID.randomUUID());
+        doThrow(new NotFoundException("Competition not found"))
+                .when(competitions).requireExistingCompetition(request.competitionId());
 
-        assertThrows(BadRequestException.class, () -> service.grantRole(UUID.randomUUID(), request, UUID.randomUUID()));
-        verifyNoInteractions(repository, audit);
+        assertThrows(NotFoundException.class, () -> service.grantRole(UUID.randomUUID(), request, UUID.randomUUID()));
+        verifyNoInteractions(repository, audit, entityManager);
     }
 
     @Test
-    void grantsAdditionalRoleWithActorAndAudit() {
+    void grantsScopedRoleAndMapsIdentifiersWithActorAndAudit() {
         UUID id = UUID.randomUUID();
         UUID actor = UUID.randomUUID();
-        var response = new UserRoleDto(UUID.randomUUID(), id, Role.EXPERT, null);
-        when(repository.saveAndFlush(any(UserRole.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        doReturn(response).when(mapper).toUserRoleDto(any(UserRole.class));
+        UUID competitionId = UUID.randomUUID();
+        UUID roleId = UUID.randomUUID();
+        var user = new User();
+        var creator = new User();
+        var competition = new Competition();
+        ReflectionTestUtils.setField(user, "id", id);
+        ReflectionTestUtils.setField(creator, "id", actor);
+        ReflectionTestUtils.setField(competition, "id", competitionId);
+        when(entityManager.getReference(User.class, id)).thenReturn(user);
+        when(entityManager.getReference(User.class, actor)).thenReturn(creator);
+        when(entityManager.getReference(Competition.class, competitionId)).thenReturn(competition);
+        when(repository.saveAndFlush(any(UserRole.class))).thenAnswer(invocation -> {
+            UserRole assignment = invocation.getArgument(0);
+            ReflectionTestUtils.setField(assignment, "id", roleId);
+            return assignment;
+        });
 
-        assertEquals(response, service.grantRole(id, EXPERT, actor));
+        var request = new CreateUserRoleRequestDto(Role.EXPERT, competitionId);
+        assertEquals(new UserRoleDto(roleId, id, Role.EXPERT, competitionId), service.grantRole(id, request, actor));
 
         var assignment = ArgumentCaptor.forClass(UserRole.class);
         verify(repository).saveAndFlush(assignment.capture());
-        assertEquals(id, assignment.getValue().getUserId());
+        verify(competitions).requireExistingCompetition(competitionId);
+        assertSame(user, assignment.getValue().getUser());
         assertEquals(Role.EXPERT, assignment.getValue().getRole());
-        assertEquals(actor, assignment.getValue().getCreatedBy());
-        verify(audit).recordRoleChange(actor, id, UserAuditAction.ROLE_GRANTED, Role.EXPERT, null);
+        assertSame(competition, assignment.getValue().getCompetition());
+        assertSame(creator, assignment.getValue().getCreatedBy());
+        verify(audit).recordRoleChange(actor, id, UserAuditAction.ROLE_GRANTED, Role.EXPERT, competitionId);
     }
 
     @Test
@@ -107,8 +136,12 @@ class UserRoleServiceImplTest {
         UUID roleId = UUID.randomUUID();
         UUID actor = UUID.randomUUID();
         UUID competitionId = UUID.randomUUID();
-        var assignment = new UserRole(userId, Role.EXPERT, competitionId, null);
-        when(repository.findByIdAndUserId(roleId, userId)).thenReturn(Optional.of(assignment));
+        var user = new User();
+        var competition = new Competition();
+        ReflectionTestUtils.setField(user, "id", userId);
+        ReflectionTestUtils.setField(competition, "id", competitionId);
+        var assignment = new UserRole(user, Role.EXPERT, competition, null);
+        when(repository.findByIdAndUser_Id(roleId, userId)).thenReturn(Optional.of(assignment));
 
         service.revokeRole(new UserRoleDto(roleId, userId, Role.EXPERT, competitionId), actor);
 

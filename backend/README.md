@@ -1,6 +1,7 @@
 # Backend
 
-Java + Spring Boot. Handles authentication and access control, applications, expert assignments, evaluations, deterministic eligibility checks, and reports.
+Java + Spring Boot. Implements authentication, user and role management, and
+persistence for competition configuration.
 
 - `src/main/java/` contains application source code.
 - `src/main/resources/` contains resources and configuration without secrets.
@@ -15,11 +16,34 @@ Use Java 25, Maven, and PostgreSQL 13 or later. Set `DB_URL`, `DB_USERNAME`,
 Flyway applies migrations on startup and Hibernate validates the resulting schema.
 The default API base URL is `http://localhost:8080/api`.
 
-V1 creates the initial users, role assignments, and audit tables in an empty
-database. For a disposable local database initialized with the earlier V1,
-recreate the database or its Docker volume before starting the backend. Role
-grant and revocation events include the actor, target, scope, and timestamp in
-`user_audit_logs` until the shared audit module (AA-105) is available.
+| Migration | Tables |
+| --- | --- |
+| `V1__create_users.sql` | `users` |
+| `V2__create_dictionaries.sql` | `dictionaries` |
+| `V3__create_competition_config.sql` | Competitions, stages, nominations, eligibility rules, rule sets, criterion blocks, criteria, and criterion applicability |
+| `V4__create_user_roles_and_audit.sql` | `user_roles`, `user_audit_logs` |
+
+If a local database already applied the earlier V1, point `DB_URL` at a fresh
+database or recreate the disposable local database before startup. The old V1
+checksum and schema differ from the current migration. Back up any data you
+intend to keep.
+
+## Competition configuration
+
+A competition represents a separate academic period and holds its own stages,
+nominations, and rule-set versions. The universal dictionary stores stable
+codes for nominations and positions. Each nomination keeps its own copy of the
+display title, a passing score, an application flag, and eligibility rules with
+JSONB parameters. Translated titles and descriptions use a `LocalizedText` record
+with `kk`, `ru`, and `en` fields persisted as JSONB.
+
+Each rule-set version has its own achievement-year range, blocks, and
+hierarchical criteria. Criteria reference their parent within the same block.
+Explicit rows link a criterion or subcriterion to individual nominations. The
+service that writes these links must check that both sides belong to the same
+competition. Future publication logic must freeze the published structure and
+create independent rows for a new version. Competition administration,
+publication, eligibility evaluation, and scoring are planned features.
 
 ## User API
 
@@ -43,13 +67,15 @@ including requests from existing sessions.
 | `DELETE /api/users/{id}/roles/{roleId}` | Global `ADMIN` | 204 | Revoke the specified assignment and retain its audit history |
 
 A role is one of `ADMIN`, `EXPERT`, or `PARTICIPANT`. A null `competitionId`
-represents a global assignment. A competition-scoped assignment grants no
-global privileges. Role creation accepts only global assignments until AA-13.
+represents a global assignment. Both creation endpoints accept a competition
+UUID for a scoped assignment and return 404 for a missing or soft-deleted
+competition. Global administrative privileges come from global assignments.
 User creation requires a nonempty array of distinct assignments and commits
 the user, roles, and audit together. The API returns 409 for an assignment
 already present in the same scope and for attempts to block or revoke the
 global ADMIN role from the last active global administrator. Blocking and
-revocation use the same PostgreSQL transaction lock.
+revocation use the same PostgreSQL transaction lock. Audit entries retain the
+actor, target, scope, and timestamp after an assignment is revoked.
 
 Use the session cookie obtained through Microsoft sign-in for API calls.
 
@@ -99,7 +125,7 @@ From the repository root, run `mvn -f backend/pom.xml test` for the unit and
 MockMvc suite. For the PostgreSQL integration suite, start a dedicated test
 database, set `AITU_AWARDS_TEST_DB_URL`, `AITU_AWARDS_TEST_DB_USER`, and
 `AITU_AWARDS_TEST_DB_PASSWORD`, then run
-`mvn -f backend/pom.xml -Dtest=UserRolesPostgresIT test`.
-The integration suite creates and removes its own randomly named schema. The
+`mvn -f backend/pom.xml "-Dtest=*IT" test`.
+Each integration class creates and removes its own randomly named schema. The
 test account needs permission to create schemas in the test database. Use a
 separate test database for this suite.

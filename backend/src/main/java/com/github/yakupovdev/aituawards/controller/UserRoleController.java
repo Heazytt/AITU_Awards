@@ -58,14 +58,14 @@ public class UserRoleController {
     }
 
     @Operation(summary = "Grant a role",
-            description = "Global ADMIN only. Provide a role and leave competitionId null until AA-13.")
+            description = "Global ADMIN only. Specify a competition UUID for a scoped role or null for a global role.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Role granted"),
-            @ApiResponse(responseCode = "400", description = "Invalid assignment or competition roles are unavailable",
+            @ApiResponse(responseCode = "400", description = "Invalid assignment",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
             @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
-            @ApiResponse(responseCode = "404", description = "User not found",
+            @ApiResponse(responseCode = "404", description = "User or competition not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "409", description = "Role already assigned in this context",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))

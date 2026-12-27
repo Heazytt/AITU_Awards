@@ -33,7 +33,7 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
     @Query("""
             select count(u) > 0 from User u
             where u.id = :id and u.blocked = false and u.deleted = false
-              and exists (select 1 from UserRole r where r.userId = u.id)
+              and exists (select 1 from UserRole r where r.user = u)
             """)
     boolean existsActiveUserWithRoles(UUID id);
 
@@ -41,7 +41,7 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
             select count(u) > 0 from User u
             where u.id = :id and u.blocked = false and u.deleted = false
               and exists (select 1 from UserRole r
-                          where r.userId = u.id and r.role = :role and r.competitionId is null)
+                          where r.user = u and r.role = :role and r.competition is null)
             """)
     boolean existsActiveUserWithGlobalRole(UUID id, Role role);
 
@@ -52,7 +52,7 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
                 select 1 from User u
                 where u.id <> :id and u.blocked = false and u.deleted = false
                   and exists (select 1 from UserRole r
-                              where r.userId = u.id and r.role = :role and r.competitionId is null)
+                              where r.user = u and r.role = :role and r.competition is null)
             )
             """)
     boolean existsOtherActiveUserWithGlobalRole(UUID id, Role role);

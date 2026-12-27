@@ -10,7 +10,7 @@ public record CreateUserRoleRequestDto(
         @NotNull(message = "Role is required")
         Role role,
 
-        @Schema(description = "Competition UUID. Must be null until competition support is available (AA-13).",
+        @Schema(description = "UUID of an existing competition. Null assigns the role globally.",
                 nullable = true)
         UUID competitionId
 ) {

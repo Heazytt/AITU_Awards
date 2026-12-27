@@ -32,7 +32,7 @@ public final class UserSpecifications {
             var hasAssignment = query.subquery(Integer.class);
             var assignment = hasAssignment.from(UserRole.class);
             hasAssignment.select(builder.literal(1)).where(
-                    builder.equal(assignment.get("userId"), root.get("id")),
+                    builder.equal(assignment.get("user"), root),
                     builder.equal(assignment.get("role"), role));
             return builder.exists(hasAssignment);
         };
