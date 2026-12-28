@@ -7,11 +7,15 @@ import com.github.yakupovdev.aituawards.exception.NotFoundException;
 import com.github.yakupovdev.aituawards.mapper.UserRoleMapper;
 import com.github.yakupovdev.aituawards.model.dto.user.UserRoleDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRoleRequestDto;
+import com.github.yakupovdev.aituawards.model.entity.Competition;
+import com.github.yakupovdev.aituawards.model.entity.User;
 import com.github.yakupovdev.aituawards.model.entity.UserRole;
 import com.github.yakupovdev.aituawards.model.enums.UserAuditAction;
 import com.github.yakupovdev.aituawards.repository.UserRoleRepository;
+import com.github.yakupovdev.aituawards.service.CompetitionService;
 import com.github.yakupovdev.aituawards.service.UserAuditLogService;
 import com.github.yakupovdev.aituawards.service.UserRoleService;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -32,11 +36,13 @@ public class UserRoleServiceImpl implements UserRoleService {
     private final UserRoleRepository repository;
     private final UserRoleMapper mapper;
     private final UserAuditLogService auditLogService;
+    private final CompetitionService competitionService;
+    private final EntityManager entityManager;
 
     @Override
     @Transactional(readOnly = true)
     public List<UserRoleDto> getRoles(UUID userId) {
-        return repository.findByUserIdOrderByCreatedAtAscIdAsc(userId)
+        return repository.findByUser_IdOrderByCreatedAtAscIdAsc(userId)
                 .stream().map(mapper::toUserRoleDto).toList();
     }
 
@@ -46,7 +52,7 @@ public class UserRoleServiceImpl implements UserRoleService {
         if (userIds.isEmpty()) {
             return Map.of();
         }
-        return repository.findByUserIdInOrderByCreatedAtAscIdAsc(userIds)
+        return repository.findByUser_IdInOrderByCreatedAtAscIdAsc(userIds)
                 .stream().map(mapper::toUserRoleDto)
                 .collect(Collectors.groupingBy(UserRoleDto::userId));
     }
@@ -75,11 +81,18 @@ public class UserRoleServiceImpl implements UserRoleService {
     @Transactional(propagation = Propagation.MANDATORY)
     public UserRoleDto grantRole(UUID userId, CreateUserRoleRequestDto request, UUID actorUserId) {
         validateRole(request);
-        if (repository.existsByUserIdAndRoleAndCompetitionId(userId, request.role(), request.competitionId())) {
+        UUID competitionId = request.competitionId();
+        if (competitionId != null) {
+            competitionService.requireExistingCompetition(competitionId);
+        }
+        if (repository.existsByUser_IdAndRoleAndCompetition_Id(userId, request.role(), competitionId)) {
             throw new ConflictException("Role is already assigned in this context");
         }
 
-        UserRole assignment = mapper.toEntity(userId, request, actorUserId);
+        User user = entityManager.getReference(User.class, userId);
+        User actor = actorUserId == null ? null : entityManager.getReference(User.class, actorUserId);
+        Competition competition = competitionId == null ? null : entityManager.getReference(Competition.class, competitionId);
+        UserRole assignment = new UserRole(user, request.role(), competition, actor);
         try {
             assignment = repository.saveAndFlush(assignment);
         } catch (DataIntegrityViolationException exception) {
@@ -90,7 +103,7 @@ public class UserRoleServiceImpl implements UserRoleService {
             }
         }
         auditLogService.recordRoleChange(actorUserId, userId, UserAuditAction.ROLE_GRANTED,
-                assignment.getRole(), assignment.getCompetitionId());
+                request.role(), competitionId);
         return mapper.toUserRoleDto(assignment);
     }
 
@@ -99,8 +112,8 @@ public class UserRoleServiceImpl implements UserRoleService {
     public void revokeRole(UserRoleDto assignment, UUID actorUserId) {
         UserRole role = findAssignment(assignment.userId(), assignment.id());
         repository.delete(role);
-        auditLogService.recordRoleChange(actorUserId, role.getUserId(), UserAuditAction.ROLE_REVOKED,
-                role.getRole(), role.getCompetitionId());
+        auditLogService.recordRoleChange(actorUserId, role.getUser().getId(), UserAuditAction.ROLE_REVOKED,
+                role.getRole(), role.getCompetition() == null ? null : role.getCompetition().getId());
     }
 
     @Override
@@ -110,16 +123,13 @@ public class UserRoleServiceImpl implements UserRoleService {
     }
 
     private UserRole findAssignment(UUID userId, UUID roleId) {
-        return repository.findByIdAndUserId(roleId, userId)
+        return repository.findByIdAndUser_Id(roleId, userId)
                 .orElseThrow(() -> new NotFoundException("Role assignment not found"));
     }
 
     private void validateRole(CreateUserRoleRequestDto request) {
         if (request == null || request.role() == null) {
             throw new BadRequestException("Role is required");
-        }
-        if (request.competitionId() != null) {
-            throw new BadRequestException("Competition roles are not available yet. competitionId must be null");
         }
     }
 }

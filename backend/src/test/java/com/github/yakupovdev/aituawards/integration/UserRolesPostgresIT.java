@@ -3,6 +3,8 @@ package com.github.yakupovdev.aituawards.integration;
 import com.github.yakupovdev.aituawards.TestMicrosoftClientConfiguration;
 import com.github.yakupovdev.aituawards.exception.ConflictException;
 import com.github.yakupovdev.aituawards.exception.ForbiddenException;
+import com.github.yakupovdev.aituawards.model.entity.UserAuditLog;
+import com.github.yakupovdev.aituawards.model.enums.UserAuditAction;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRoleRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.GetUsersRequestDto;
@@ -13,6 +15,8 @@ import com.github.yakupovdev.aituawards.processor.UserRoleProcessor;
 import com.github.yakupovdev.aituawards.security.principal.UserPrincipal;
 import com.github.yakupovdev.aituawards.service.UserService;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,7 +28,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -41,7 +44,6 @@ import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
@@ -58,7 +60,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(TestMicrosoftClientConfiguration.class)
 class UserRolesPostgresIT {
 
-    private static final String SCHEMA = "roles_it_" + UUID.randomUUID().toString().replace("-", "");
+    private static final PostgresTestSchema SCHEMA = new PostgresTestSchema("roles");
     private static final CreateUserRoleRequestDto EXPERT = new CreateUserRoleRequestDto(Role.EXPERT, null);
     private static final UUID ACTOR = UUID.randomUUID();
 
@@ -83,47 +85,48 @@ class UserRolesPostgresIT {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
     @DynamicPropertySource
     static void postgresProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> scopedUrl(SCHEMA));
-        registry.add("spring.datasource.username", UserRolesPostgresIT::username);
-        registry.add("spring.datasource.password", UserRolesPostgresIT::password);
-        registry.add("spring.flyway.default-schema", () -> SCHEMA);
-        registry.add("spring.jpa.properties.hibernate.default_schema", () -> SCHEMA);
+        SCHEMA.register(registry);
     }
 
     @BeforeEach
     void resetFixtures() {
-        jdbc.execute("truncate table user_roles, user_audit_logs, users");
+        jdbc.execute("""
+                truncate table criterion_nominations, criteria, criterion_blocks, rule_sets,
+                    eligibility_rules, nominations, competition_stages, competitions, user_roles, user_audit_logs, users
+                """);
+        jdbc.update("insert into users (id, created_at, display_name, blocked) values (?, now(), 'Actor', true)", ACTOR);
     }
 
     @AfterAll
     static void removeTestSchemas() {
-        if (System.getenv("AITU_AWARDS_TEST_DB_URL") != null) {
-            JdbcTemplate db = new JdbcTemplate(new DriverManagerDataSource(databaseUrl(), username(), password()));
-            db.execute("drop schema if exists " + SCHEMA + " cascade");
-        }
+        SCHEMA.drop();
     }
 
     @Test
-    void createsTheCurrentSchemaWithOnlyTheInitialMigration() {
+    void appliesAllFlywayMigrationsToACleanSchema() {
         var appliedScripts = Arrays.stream(flyway.info().applied())
                 .filter(migration -> migration.getVersion() != null)
                 .map(migration -> migration.getScript())
                 .toList();
 
-        assertEquals(List.of("V1__create_users.sql"), appliedScripts);
+        assertEquals(List.of("V1__create_users.sql", "V2__create_dictionaries.sql",
+                "V3__create_competition_config.sql", "V4__create_user_roles_and_audit.sql"), appliedScripts);
         assertEquals(0, jdbc.queryForObject("""
                 select count(*) from information_schema.columns
                 where table_schema = ? and table_name = 'users' and column_name = 'role'
-                """, Integer.class, SCHEMA));
+                """, Integer.class, SCHEMA.name()));
     }
 
     @Test
     void schemaAllowsSameRoleInDifferentCompetitionsAndRejectsDuplicatesInEachScope() {
         UUID user = create("User", Role.EXPERT);
-        UUID firstCompetition = UUID.randomUUID();
-        UUID secondCompetition = UUID.randomUUID();
+        UUID firstCompetition = competition(false);
+        UUID secondCompetition = competition(false);
 
         insertRole(user, Role.EXPERT, firstCompetition);
         insertRole(user, Role.EXPERT, secondCompetition);
@@ -131,6 +134,95 @@ class UserRolesPostgresIT {
         assertThrows(DataIntegrityViolationException.class, () -> insertRole(user, Role.EXPERT, null));
         assertThrows(DataIntegrityViolationException.class, () -> insertRole(user, Role.EXPERT, firstCompetition));
         assertEquals(3, roles.getRoles(user).size());
+    }
+
+    @Test
+    void createsGlobalAndScopedRolesAndRetainsScopedAuditAfterRevocation() throws Exception {
+        UUID admin = create("Admin", Role.ADMIN);
+        var adminSession = session(admin, Role.ADMIN);
+        UUID first = competition(false);
+        UUID second = competition(false);
+
+        mvc.perform(post("/api/users").contextPath("/api").session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"email":"expert@aitu.kz","name":"Expert","roles":[
+                                  {"role":"PARTICIPANT","competitionId":null},
+                                  {"role":"EXPERT","competitionId":"%s"}
+                                ]}
+                                """.formatted(first)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.roles[0].role").value("PARTICIPANT"))
+                .andExpect(jsonPath("$.roles[1].competitionId").value(first.toString()));
+
+        UUID user = jdbc.queryForObject("select id from users where email = 'expert@aitu.kz'", UUID.class);
+        for (int expectedStatus : List.of(201, 409)) {
+            mvc.perform(post("/api/users/{id}/roles", user).contextPath("/api").session(adminSession)
+                            .contentType(MediaType.APPLICATION_JSON).content("""
+                                    {"role":"EXPERT","competitionId":"%s"}
+                                    """.formatted(second)))
+                    .andExpect(status().is(expectedStatus))
+                    .andExpect(expectedStatus == 201 ? jsonPath("$.competitionId").value(second.toString())
+                            : jsonPath("$.message").value("Role is already assigned in this context"));
+        }
+
+        UUID assignment = roles.getRoles(user).stream()
+                .filter(role -> second.equals(role.competitionId())).findFirst().orElseThrow().id();
+        mvc.perform(delete("/api/users/{id}/roles/{roleId}", user, assignment)
+                        .contextPath("/api").session(adminSession))
+                .andExpect(status().isNoContent());
+        assertEquals(2, roles.getRoles(user).size());
+
+        transactions.executeWithoutResult(status -> {
+            var events = entityManager.createQuery("""
+                    select entry from UserAuditLog entry
+                    where entry.targetUser.id = :target and entry.competition.id = :competition
+                    order by entry.occurredAt, entry.id
+                    """, UserAuditLog.class)
+                    .setParameter("target", user)
+                    .setParameter("competition", second)
+                    .getResultList();
+            assertEquals(List.of(UserAuditAction.ROLE_GRANTED, UserAuditAction.ROLE_REVOKED),
+                    events.stream().map(UserAuditLog::getAction).toList());
+            for (UserAuditLog event : events) {
+                assertEquals(7, event.getId().version());
+                assertNotNull(event.getOccurredAt());
+                assertEquals(admin, event.getActorUser().getId());
+                assertEquals(user, event.getTargetUser().getId());
+                assertEquals(second, event.getCompetition().getId());
+            }
+            assertEquals(Role.EXPERT, events.getFirst().getNewRole());
+            assertEquals(Role.EXPERT, events.getLast().getPreviousRole());
+        });
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+                "delete from competitions where id = ?", second));
+    }
+
+    @Test
+    void missingOrDeletedCompetitionReturns404AndRollsBackInitialAssignments() throws Exception {
+        UUID admin = create("Admin", Role.ADMIN);
+        var adminSession = session(admin, Role.ADMIN);
+        int auditCount = jdbc.queryForObject("select count(*) from user_audit_logs", Integer.class);
+        for (UUID invalid : List.of(UUID.randomUUID(), competition(true))) {
+            mvc.perform(post("/api/users/{id}/roles", admin).contextPath("/api").session(adminSession)
+                            .contentType(MediaType.APPLICATION_JSON).content("""
+                                    {"role":"EXPERT","competitionId":"%s"}
+                                    """.formatted(invalid)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.message").value("Competition not found"));
+            mvc.perform(post("/api/users").contextPath("/api").session(adminSession)
+                            .contentType(MediaType.APPLICATION_JSON).content("""
+                                    {"email":"invalid@aitu.kz","name":"Invalid","roles":[
+                                      {"role":"PARTICIPANT"},
+                                      {"role":"EXPERT","competitionId":"%s"}
+                                    ]}
+                                    """.formatted(invalid)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.message").value("Competition not found"));
+        }
+        assertEquals(0, jdbc.queryForObject(
+                "select count(*) from users where email = 'invalid@aitu.kz'", Integer.class));
+        assertEquals(1, jdbc.queryForObject("select count(*) from user_roles", Integer.class));
+        assertEquals(auditCount, jdbc.queryForObject("select count(*) from user_audit_logs", Integer.class));
     }
 
     @Test
@@ -161,8 +253,8 @@ class UserRolesPostgresIT {
         UUID blocked = create("Delta", Role.EXPERT);
         users.deleteUser(blocked);
         roles.revokeRole(roleless, roles.getRoles(roleless).getFirst().id(), ACTOR);
-        insertRole(first, Role.EXPERT, UUID.randomUUID());
-        insertRole(first, Role.EXPERT, UUID.randomUUID());
+        insertRole(first, Role.EXPERT, competition(false));
+        insertRole(first, Role.EXPERT, competition(false));
 
         var page0 = users.getUsers(new GetUsersRequestDto(null, Role.EXPERT, 0, 1, "name", "asc"));
         var page1 = users.getUsers(new GetUsersRequestDto(null, Role.EXPERT, 1, 1, "name", "asc"));
@@ -179,6 +271,32 @@ class UserRolesPostgresIT {
     }
 
     @Test
+    void listsUsersAndRolesWithBoundedSqlEvenWithDistinctCompetitionScopes() {
+        UUID first = create("Alpha", Role.EXPERT);
+        UUID second = create("Bravo", Role.EXPERT);
+        create("Charlie", Role.EXPERT);
+        insertRole(first, Role.EXPERT, competition(false));
+        insertRole(first, Role.EXPERT, competition(false));
+        insertRole(second, Role.EXPERT, competition(false));
+
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            var page = users.getUsers(new GetUsersRequestDto(null, Role.EXPERT, 0, 2, "name", "asc"));
+            assertEquals(List.of(3, 2), page.data().stream().map(user -> user.roles().size()).toList());
+            assertEquals(3, statistics.getPrepareStatementCount());
+
+            statistics.clear();
+            assertEquals(3, roles.getRoles(first).size());
+            assertEquals(2, statistics.getPrepareStatementCount());
+        } finally {
+            statistics.setStatisticsEnabled(false);
+            statistics.clear();
+        }
+    }
+
+    @Test
     void competitionAdminCanReadOwnProfileButHasNoGlobalAdministratorRights() throws Exception {
         UUID user = create("Scoped", Role.PARTICIPANT);
         roles.revokeRole(user, roles.getRoles(user).getFirst().id(), ACTOR);
@@ -187,7 +305,7 @@ class UserRolesPostgresIT {
         var session = session(user, Role.PARTICIPANT);
         mvc.perform(get("/api/me").contextPath("/api").session(session)).andExpect(status().isForbidden());
 
-        insertRole(user, Role.ADMIN, UUID.randomUUID());
+        roles.grantRole(user, new CreateUserRoleRequestDto(Role.ADMIN, competition(false)), ACTOR);
 
         assertTrue(users.isActiveUserWithRoles(user));
         assertFalse(users.isActiveGlobalAdmin(user));
@@ -241,7 +359,7 @@ class UserRolesPostgresIT {
                         .contextPath("/api").session(adminSession))
                 .andExpect(status().isNoContent());
 
-        insertRole(expert, Role.ADMIN, UUID.randomUUID());
+        insertRole(expert, Role.ADMIN, competition(false));
         mvc.perform(get("/api/users/{id}/roles", expert).contextPath("/api").session(expertSession))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/me").contextPath("/api").session(expertSession))
@@ -290,7 +408,7 @@ class UserRolesPostgresIT {
                     List.of(new CreateUserRoleRequestDto(Role.PARTICIPANT, null), EXPERT));
             assertThrows(DataIntegrityViolationException.class, () -> users.createUser(request, ACTOR));
 
-            assertEquals(0, jdbc.queryForObject("select count(*) from users", Integer.class));
+            assertEquals(List.of(ACTOR), jdbc.queryForList("select id from users", UUID.class));
             assertEquals(0, jdbc.queryForObject("select count(*) from user_roles", Integer.class));
             assertEquals(0, jdbc.queryForObject("select count(*) from user_audit_logs", Integer.class));
         } finally {
@@ -299,7 +417,7 @@ class UserRolesPostgresIT {
     }
 
     @Test
-    void validatesJpaSchemaAndRunsCallbacksForBothBaseClasses() {
+    void validatesJpaSchemaAndRunsCallbacksForUserAndRole() {
         UUID user = create("User", Role.PARTICIPANT);
         UUID role = roles.getRoles(user).getFirst().id();
         Instant createdAt = users.getUserById(user).createdAt();
@@ -321,7 +439,7 @@ class UserRolesPostgresIT {
         assertEquals(0, jdbc.queryForObject("""
                 select count(*) from information_schema.columns where table_schema = ?
                   and table_name = 'user_roles' and column_name in ('updated_at', 'deleted_at', 'deleted')
-                """, Integer.class, SCHEMA));
+                """, Integer.class, SCHEMA.name()));
     }
 
     private MockHttpSession session(UUID userId, Role role) {
@@ -365,21 +483,12 @@ class UserRolesPostgresIT {
         }
     }
 
-    private static String scopedUrl(String schema) {
-        String url = databaseUrl();
-        return url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema;
-    }
-
-    private static String databaseUrl() {
-        return Objects.requireNonNull(System.getenv("AITU_AWARDS_TEST_DB_URL"),
-                "Set AITU_AWARDS_TEST_DB_URL to a dedicated PostgreSQL test database");
-    }
-
-    private static String username() {
-        return Objects.requireNonNull(System.getenv("AITU_AWARDS_TEST_DB_USER"), "Set AITU_AWARDS_TEST_DB_USER");
-    }
-
-    private static String password() {
-        return Objects.requireNonNullElse(System.getenv("AITU_AWARDS_TEST_DB_PASSWORD"), "");
+    private UUID competition(boolean deleted) {
+        return jdbc.queryForObject("""
+                insert into competitions (id, created_at, title, start_year, end_year, deleted, deleted_at)
+                values (gen_random_uuid(), now(), '{"en":"Faculty Awards"}', 2026, 2027, ?,
+                        case when ? then now() end)
+                returning id
+                """, UUID.class, deleted, deleted);
     }
 }

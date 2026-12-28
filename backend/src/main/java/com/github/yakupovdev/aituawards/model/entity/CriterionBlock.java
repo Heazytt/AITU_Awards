@@ -1,0 +1,41 @@
+package com.github.yakupovdev.aituawards.model.entity;
+
+import com.github.yakupovdev.aituawards.model.value.LocalizedText;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.math.BigDecimal;
+
+@Entity
+@Table(name = "criterion_blocks")
+@Getter
+@Setter
+@NoArgsConstructor
+public class CriterionBlock extends UpdatableEntity {
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "rule_set_id", nullable = false)
+    private RuleSet ruleSet;
+
+    @Column(nullable = false, length = 32)
+    private String code;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private LocalizedText title;
+
+    @Column(name = "max_score", nullable = false, precision = 5, scale = 2)
+    private BigDecimal maxScore;
+
+    @Column(name = "sort_order", nullable = false)
+    private Integer sortOrder = 0;
+}

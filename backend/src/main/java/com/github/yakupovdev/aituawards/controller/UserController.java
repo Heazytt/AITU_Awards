@@ -97,13 +97,15 @@ public class UserController {
     }
 
     @Operation(summary = "Create user",
-            description = "Global ADMIN only. Creates an account with one or more distinct role assignments. Leave competitionId null until AA-13. Microsoft identity is linked on first sign-in.")
+            description = "Global ADMIN only. Creates an account with distinct global or competition roles. Microsoft identity is linked on first sign-in.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "User created"),
             @ApiResponse(responseCode = "400", description = "Invalid user data",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
             @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Competition not found",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "409", description = "Email already used",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
     })

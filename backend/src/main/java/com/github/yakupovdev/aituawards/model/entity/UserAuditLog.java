@@ -6,7 +6,10 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
@@ -27,11 +30,13 @@ public class UserAuditLog {
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
 
-    @Column(name = "actor_user_id")
-    private UUID actorUserId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "actor_user_id")
+    private User actorUser;
 
-    @Column(name = "target_user_id", nullable = false)
-    private UUID targetUserId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "target_user_id", nullable = false)
+    private User targetUser;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "previous_role", length = 32)
@@ -51,29 +56,30 @@ public class UserAuditLog {
     @Column(name = "action", length = 32)
     private UserAuditAction action;
 
-    @Column(name = "competition_id")
-    private UUID competitionId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "competition_id")
+    private Competition competition;
 
     @Column(name = "occurred_at", nullable = false, updatable = false)
     private Instant occurredAt;
 
-    public UserAuditLog(UUID actorUserId, UUID targetUserId,
+    public UserAuditLog(User actorUser, User targetUser,
                         Role previousRole, Role newRole,
                         Boolean previousEnabled, Boolean newEnabled) {
-        this.actorUserId = actorUserId;
-        this.targetUserId = targetUserId;
+        this.actorUser = actorUser;
+        this.targetUser = targetUser;
         this.previousRole = previousRole;
         this.newRole = newRole;
         this.previousEnabled = previousEnabled;
         this.newEnabled = newEnabled;
     }
 
-    public UserAuditLog(UUID actorUserId, UUID targetUserId, UserAuditAction action,
-                        Role role, UUID competitionId) {
-        this(actorUserId, targetUserId, action == UserAuditAction.ROLE_REVOKED ? role : null,
+    public UserAuditLog(User actorUser, User targetUser, UserAuditAction action,
+                        Role role, Competition competition) {
+        this(actorUser, targetUser, action == UserAuditAction.ROLE_REVOKED ? role : null,
                 action == UserAuditAction.ROLE_GRANTED ? role : null, null, null);
         this.action = action;
-        this.competitionId = competitionId;
+        this.competition = competition;
     }
 
     @PrePersist
