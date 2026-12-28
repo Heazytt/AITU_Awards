@@ -86,7 +86,7 @@ These are evaluation targets, not achieved results. No trained model, evaluation
 | Backend | Java 25, Spring Boot 4.1.1, Spring Security OIDC configuration, user persistence, and an initial Flyway migration | Competition APIs, application workflow, assignment permissions, eligibility rules, scoring, and audit records |
 | Database | PostgreSQL configuration and a migration for users | Remaining competition entities, constraints, and migrations |
 | AI service | Service description and placeholder source/test directories | FastAPI endpoints, background analysis jobs, extraction methods, and evaluation |
-| Deployment | GitHub Actions workflow for building and deploying the frontend to GitHub Pages | Backend and AI deployment, Docker Compose, secure file storage, backups, and separate test/production configuration |
+| Deployment | GitHub Actions for the frontend on GitHub Pages and Docker Compose for the backend and PostgreSQL | Backend and AI deployment, secure file storage, backups, and separate test/production configuration |
 
 **Backend authentication status:** The initial Spring Security configuration for Microsoft Entra ID sign-in using OAuth 2.0 and OpenID Connect is in place. The team is currently waiting for the university to provide the app registration credentials and configuration (`MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, and `MICROSOFT_CLIENT_SECRET`). Integration and end-to-end verification of corporate sign-in remain pending until these are provided.
 
@@ -122,12 +122,26 @@ The preview also uses port 3000 by default; stop the development server before s
 
 <h3 align="center">Backend</h3>
 
+For Docker Compose, create `.env` from [.env.example](.env.example) if needed and
+fill in the database password and Microsoft Entra ID settings. From the repository
+root, run:
+
+```sh
+docker compose up --build
+```
+
+Compose builds the Spring Boot JAR and starts the backend and PostgreSQL. The API
+uses `http://localhost:8080/api` by default. PostgreSQL is available to the backend
+as `postgres:5432` and stores its data in the `postgres-data` volume.
+
+#### Run with Maven
+
 Use **JDK 25**, an installed **Maven**, and **PostgreSQL**. A Maven Wrapper is not included.
 
 The Microsoft Entra ID credentials listed below are still awaiting provision by the university. Corporate sign-in can be integrated and verified once they are available.
 
 1. Create the PostgreSQL database `aitu-awards` and configure a database user.
-2. Set `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` in your shell or IDE using [.env.example](.env.example) as a reference. `SERVER_PORT` defaults to `8080`.
+2. Set `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` in your shell or IDE. For a PostgreSQL server on the same machine, use `jdbc:postgresql://localhost:5432/aitu-awards`. `SERVER_PORT` defaults to `8080`.
 3. Set `MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, and `MICROSOFT_CLIENT_SECRET` for a Microsoft Entra ID Web app registration. For the default local port, register `http://localhost:8080/api/login/oauth2/code/microsoft` as its redirect URI.
 4. Run the backend from the repository root:
 
@@ -135,7 +149,7 @@ The Microsoft Entra ID credentials listed below are still awaiting provision by 
 mvn -f backend/pom.xml spring-boot:run
 ```
 
-The root `.env` file is not loaded automatically; its values must be supplied to the backend process. Flyway applies the available migration on startup, and Hibernate validates the schema. Backend Microsoft sign-in starts at [the local OAuth2 endpoint](http://localhost:8080/api/oauth2/authorization/microsoft). API documentation is available at [Swagger UI](http://localhost:8080/api/swagger-ui/index.html).
+For Maven, supply the environment variables through the shell or IDE. Flyway applies the available migrations on startup, and Hibernate validates the schema. Backend Microsoft sign-in starts at [the local OAuth2 endpoint](http://localhost:8080/api/oauth2/authorization/microsoft). API documentation is available at [Swagger UI](http://localhost:8080/api/swagger-ui/index.html).
 
 <h3 align="center">Verification</h3>
 
