@@ -1,7 +1,6 @@
 .venv/
 .env
-# Tesseract language files, see scripts/download_tessdata.py
+# Tesseract language files
 tessdata/
-# Real faculty documents and their labels must never reach Git
-evaluation/data/
-evaluation/reports/
+# Local copies of evidence files must never reach Git
+storage/
