@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
+import java.util.UUID;
 
 public record CreateUserRequestDto(
         @NotBlank(message = "Email is required")
@@ -20,6 +21,15 @@ public record CreateUserRequestDto(
         String name,
 
         @NotEmpty(message = "At least one role is required")
-        List<@NotNull(message = "Role assignment is required") @Valid CreateUserRoleRequestDto> roles
+        List<@NotNull(message = "Role assignment is required") @Valid CreateUserRoleRequestDto> roles,
+
+        Boolean createPassword,
+
+        UUID microsoftTenantId,
+
+        UUID microsoftObjectId
 ) {
+    public CreateUserRequestDto(String email, String name, List<CreateUserRoleRequestDto> roles) {
+        this(email, name, roles, false, null, null);
+    }
 }

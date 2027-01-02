@@ -9,6 +9,10 @@ public record GetMeResponseDto(
         String email,
         String name,
         List<UserRoleSummaryDto> roles,
-        Instant createdAt
+        Instant createdAt,
+        boolean passwordChangeRequired
 ) {
+    public GetMeResponseDto(UUID id, String email, String name, List<UserRoleSummaryDto> roles, Instant createdAt) {
+        this(id, email, name, roles, createdAt, false);
+    }
 }

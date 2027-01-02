@@ -5,7 +5,7 @@ import com.github.yakupovdev.aituawards.model.dto.ErrorResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRoleRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetUserRoleResponseDto;
 import com.github.yakupovdev.aituawards.processor.UserRoleProcessor;
-import com.github.yakupovdev.aituawards.security.principal.UserPrincipal;
+import com.github.yakupovdev.aituawards.security.principal.AppPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -46,8 +46,10 @@ public class UserRoleController {
             @ApiResponse(responseCode = "200", description = "User role assignments"),
             @ApiResponse(responseCode = "400", description = "Invalid user ID",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
-            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Authentication required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "404", description = "User not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
     })
@@ -63,8 +65,10 @@ public class UserRoleController {
             @ApiResponse(responseCode = "201", description = "Role granted"),
             @ApiResponse(responseCode = "400", description = "Invalid assignment",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
-            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Authentication required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "404", description = "User or competition not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "409", description = "Role already assigned in this context",
@@ -73,7 +77,7 @@ public class UserRoleController {
     @PostMapping
     public ResponseEntity<GetUserRoleResponseDto> grantRole(
             @Parameter(description = "User UUID") @PathVariable UUID id,
-            @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal,
+            @Parameter(hidden = true) @AuthenticationPrincipal AppPrincipal principal,
             @Valid @RequestBody CreateUserRoleRequestDto request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(mapper.toGetUserRoleResponseDto(processor.grantRole(id, request, principal.getUserId())));
@@ -85,8 +89,10 @@ public class UserRoleController {
             @ApiResponse(responseCode = "204", description = "Role revoked"),
             @ApiResponse(responseCode = "400", description = "Invalid user or assignment ID",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
-            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Authentication required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "404", description = "User or owned assignment not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "409", description = "Cannot revoke the last active global administrator",
@@ -96,7 +102,7 @@ public class UserRoleController {
     public ResponseEntity<Void> revokeRole(
             @Parameter(description = "User UUID") @PathVariable UUID id,
             @Parameter(description = "Role assignment UUID") @PathVariable UUID roleId,
-            @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal) {
+            @Parameter(hidden = true) @AuthenticationPrincipal AppPrincipal principal) {
         processor.revokeRole(id, roleId, principal.getUserId());
         return ResponseEntity.noContent().build();
     }

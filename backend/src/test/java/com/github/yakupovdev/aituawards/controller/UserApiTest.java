@@ -3,17 +3,21 @@ package com.github.yakupovdev.aituawards.controller;
 import com.github.yakupovdev.aituawards.TestMicrosoftClientConfiguration;
 import com.github.yakupovdev.aituawards.exception.ConflictException;
 import com.github.yakupovdev.aituawards.exception.NotFoundException;
+import com.github.yakupovdev.aituawards.mapper.UserMapperImpl;
 import com.github.yakupovdev.aituawards.mapper.UserRoleMapperImpl;
 import com.github.yakupovdev.aituawards.model.dto.user.UserRoleDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRoleRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetMeResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.UserRoleSummaryDto;
 import com.github.yakupovdev.aituawards.model.enums.Role;
+import com.github.yakupovdev.aituawards.processor.UserCreationProcessor;
 import com.github.yakupovdev.aituawards.processor.UserRoleProcessor;
 import com.github.yakupovdev.aituawards.security.CurrentUserAuthorizationManager;
 import com.github.yakupovdev.aituawards.security.SecurityConfig;
 import com.github.yakupovdev.aituawards.security.oidc.CustomOidcUserService;
 import com.github.yakupovdev.aituawards.security.principal.UserPrincipal;
+import com.github.yakupovdev.aituawards.service.AuthService;
+import com.github.yakupovdev.aituawards.service.UserCredentialsService;
 import com.github.yakupovdev.aituawards.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,13 +41,14 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.web.context.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest({UserController.class, UserRoleController.class})
 @Import({SecurityConfig.class, CurrentUserAuthorizationManager.class, UserRoleMapperImpl.class,
-        TestMicrosoftClientConfiguration.class})
+        UserMapperImpl.class, TestMicrosoftClientConfiguration.class})
 class UserApiTest {
 
     private final UUID actor = UUID.randomUUID();
@@ -62,11 +67,22 @@ class UserApiTest {
     @MockitoBean
     private CustomOidcUserService oidcUserService;
 
+    @MockitoBean
+    private UserCreationProcessor creation;
+
+    @MockitoBean
+    private UserCredentialsService credentials;
+
+    @MockitoBean
+    private AuthService auth;
+
     @Test
-    void unauthenticatedRequestsRedirectToMicrosoftSignIn() throws Exception {
+    void anonymousRestRequestsReturnUnauthorizedAndMicrosoftEntryPointRedirects() throws Exception {
         mvc.perform(get("/api/me").contextPath("/api").accept(MediaType.TEXT_HTML))
-                .andExpect(status().isFound());
+                .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/users/{id}/roles", target).contextPath("/api").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.status").value(401));
+        mvc.perform(get("/api/oauth2/authorization/microsoft").contextPath("/api"))
                 .andExpect(status().isFound());
 
         verifyNoInteractions(users, roles);
@@ -108,7 +124,7 @@ class UserApiTest {
     @Test
     void participantCannotManageAssignments() throws Exception {
         mvc.perform(post("/api/users/{id}/roles", target).contextPath("/api")
-                        .session(session(Set.of(Role.PARTICIPANT)))
+                        .session(session(Set.of(Role.PARTICIPANT))).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"role":"EXPERT"}
                                 """))
@@ -122,7 +138,7 @@ class UserApiTest {
         when(users.isActiveGlobalAdmin(actor)).thenReturn(true);
         MockHttpSession session = session(Set.of(Role.ADMIN));
         for (String invalidRoles : List.of("null", "[]", "[null]", "[{}]")) {
-            mvc.perform(post("/api/users").contextPath("/api").session(session)
+            mvc.perform(post("/api/users").contextPath("/api").session(session).with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
                                     {"email":"user@aitu.kz","name":"User","roles":%s}
@@ -131,7 +147,7 @@ class UserApiTest {
                     .andExpect(jsonPath("$.message").value("Validation failed"))
                     .andExpect(jsonPath("$.fieldErrors.*").isNotEmpty());
         }
-        verify(users, never()).createUser(any(), any());
+        verifyNoInteractions(creation);
     }
 
     @Test
@@ -145,25 +161,25 @@ class UserApiTest {
         doThrow(new NotFoundException("Role assignment not found"))
                 .when(roles).revokeRole(target, roleId, actor);
 
-        mvc.perform(post("/api/users/{id}/roles", target).contextPath("/api").session(session)
+        mvc.perform(post("/api/users/{id}/roles", target).contextPath("/api").session(session).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"role":"EXPERT","competitionId":null,"createdBy":"ignored"}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(roleId.toString()))
                 .andExpect(jsonPath("$.role").value("EXPERT"));
-        mvc.perform(post("/api/users/{id}/roles", target).contextPath("/api").session(session)
+        mvc.perform(post("/api/users/{id}/roles", target).contextPath("/api").session(session).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"role":"EXPERT"}
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("Role is already assigned in this context"))
                 .andExpect(jsonPath("$.fieldErrors").isEmpty());
-        mvc.perform(delete("/api/users/{id}/roles/{roleId}", target, roleId).contextPath("/api").session(session))
+        mvc.perform(delete("/api/users/{id}/roles/{roleId}", target, roleId).contextPath("/api").session(session).with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Role assignment not found"));
         mvc.perform(delete("/api/users/{id}/roles/{roleId}", target, UUID.randomUUID())
-                        .contextPath("/api").session(session))
+                        .contextPath("/api").session(session).with(csrf()))
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
     }
 

@@ -18,9 +18,12 @@ import com.github.yakupovdev.aituawards.model.dto.user.response.GetMeResponseDto
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetUserResponseDto;
 import com.github.yakupovdev.aituawards.model.entity.User;
 import com.github.yakupovdev.aituawards.model.enums.Role;
+import com.github.yakupovdev.aituawards.model.enums.UserAuditAction;
+import com.github.yakupovdev.aituawards.model.value.UserEmail;
 import com.github.yakupovdev.aituawards.repository.UserRepository;
 import com.github.yakupovdev.aituawards.repository.specification.UserSpecifications;
 import com.github.yakupovdev.aituawards.service.UserAuditLogService;
+import com.github.yakupovdev.aituawards.service.UserCredentialsService;
 import com.github.yakupovdev.aituawards.service.UserRoleService;
 import com.github.yakupovdev.aituawards.service.UserService;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +38,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -46,6 +48,7 @@ public class UserServiceImpl implements UserService {
     private final UserAuditLogService auditLogService;
     private final UserRoleService userRoleService;
     private final UserMapper userMapper;
+    private final UserCredentialsService credentials;
 
     @Override
     @Transactional(readOnly = true)
@@ -80,26 +83,19 @@ public class UserServiceImpl implements UserService {
         if (tenantId == null || objectId == null) {
             throw new BadRequestException("Microsoft identity is required");
         }
-        String normalizedEmail = normalizeEmail(email);
         User user = userRepository.findByMicrosoftTenantIdAndMicrosoftObjectId(tenantId, objectId)
-                .orElseGet(() -> findOrCreateMicrosoftUser(normalizedEmail, displayName));
-
-        if (user.isBlocked() || user.isDeleted()) {
-            throw new ForbiddenException("User access is disabled");
+                .orElseGet(() -> findOrCreateMicrosoftUser(UserEmail.normalize(email), displayName));
+        requireEnabled(user);
+        if (user.getId() != null && tenantId.equals(user.getMicrosoftTenantId())
+                && objectId.equals(user.getMicrosoftObjectId())) {
+            return toActiveUserDto(user);
         }
-        if (user.getMicrosoftTenantId() == null && user.getMicrosoftObjectId() == null) {
-            user.setMicrosoftTenantId(tenantId);
-            user.setMicrosoftObjectId(objectId);
-        } else if (!tenantId.equals(user.getMicrosoftTenantId())
-                || !objectId.equals(user.getMicrosoftObjectId())) {
-            throw new ConflictException("Email is already linked to another Microsoft account");
+        if (user.getMicrosoftTenantId() != null || user.getMicrosoftObjectId() != null
+                || (user.getId() != null && credentials.exists(user.getId()))) {
+            throw new ConflictException("Microsoft account cannot be linked through sign-in");
         }
-        if (normalizedEmail != null && !normalizedEmail.equals(user.getEmail())) {
-            if (userRepository.existsByEmailIgnoreCaseAndIdNot(normalizedEmail, user.getId())) {
-                throw new ConflictException("Email is already used");
-            }
-            user.setEmail(normalizedEmail);
-        }
+        user.setMicrosoftTenantId(tenantId);
+        user.setMicrosoftObjectId(objectId);
 
         if (user.getId() == null) {
             User saved = saveUser(user);
@@ -108,9 +104,74 @@ public class UserServiceImpl implements UserService {
             auditLogService.recordStatusChange(saved.getId(), null, true);
             return userMapper.toUserDto(saved, List.of(role));
         }
+        UserDto result = toActiveUserDto(user);
+        saveUser(user);
+        auditLogService.recordAuthenticationChange(user.getId(), user.getId(), UserAuditAction.MICROSOFT_LINKED);
+        return result;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockCredentialAccount(UUID userId, boolean requireActive) {
+        User user = getExistingUserForUpdate(userId);
+        if (requireActive) {
+            requireEnabled(user);
+            requireRoles(userRoleService.getRoles(userId));
+        } else if (user.isBlocked()) {
+            throw new ConflictException("User access is disabled");
+        }
+        if (UserEmail.normalize(user.getEmail()) == null) {
+            throw new ConflictException("Local credentials require an email address");
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireUnlinkedMicrosoftAccount(UUID userId) {
+        validateMicrosoftLinkTarget(getExistingUserForUpdate(userId));
+    }
+
+    @Override
+    @Transactional
+    public UserDto linkMicrosoft(UUID userId, long credentialVersion, UUID tenantId, UUID objectId, String email) {
+        User user = getExistingUserForUpdate(userId);
+        validateMicrosoftLinkTarget(user);
+        List<UserRoleDto> roles = userRoleService.getRoles(userId);
+        requireRoles(roles);
+        if (!credentials.isCurrent(userId, credentialVersion)) {
+            throw new ForbiddenException("Password session is no longer valid");
+        }
+        String normalizedEmail = UserEmail.normalize(email);
+        if (normalizedEmail == null) {
+            throw new BadRequestException("Microsoft account did not provide an email address.");
+        }
+        if (!normalizedEmail.equals(UserEmail.normalize(user.getEmail()))) {
+            throw new ConflictException("Microsoft account email does not match your account email.");
+        }
+        user.setMicrosoftTenantId(tenantId);
+        user.setMicrosoftObjectId(objectId);
+        saveUser(user);
+        auditLogService.recordAuthenticationChange(userId, userId, UserAuditAction.MICROSOFT_LINKED);
+        return userMapper.toUserDto(user, roles);
+    }
+
+    private void validateMicrosoftLinkTarget(User user) {
+        requireEnabled(user);
+        if (user.getMicrosoftTenantId() != null || user.getMicrosoftObjectId() != null) {
+            throw new ConflictException("A Microsoft account is already linked");
+        }
+    }
+
+    private void requireEnabled(User user) {
+        if (user.isBlocked() || user.isDeleted()) {
+            throw new ForbiddenException("User access is disabled");
+        }
+    }
+
+    private UserDto toActiveUserDto(User user) {
         List<UserRoleDto> roles = userRoleService.getRoles(user.getId());
         requireRoles(roles);
-        return userMapper.toUserDto(saveUser(user), roles);
+        return userMapper.toUserDto(user, roles);
     }
 
     @Override
@@ -162,9 +223,12 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public GetUserResponseDto createUser(CreateUserRequestDto request, UUID actorUserId) {
-        String email = normalizeEmail(request.email());
+        String email = UserEmail.normalize(request.email());
         if (email == null || !StringUtils.hasText(request.name())) {
             throw new BadRequestException("Invalid user data");
+        }
+        if ((request.microsoftTenantId() == null) != (request.microsoftObjectId() == null)) {
+            throw new BadRequestException("Microsoft tenant ID and object ID must be provided together");
         }
         userRoleService.validateInitialRoles(request.roles());
         if (userRepository.existsByEmailIgnoreCase(email)) {
@@ -174,6 +238,8 @@ public class UserServiceImpl implements UserService {
         User user = new User();
         user.setEmail(email);
         user.setDisplayName(request.name().trim());
+        user.setMicrosoftTenantId(request.microsoftTenantId());
+        user.setMicrosoftObjectId(request.microsoftObjectId());
         User saved = saveUser(user);
         var roles = request.roles().stream()
                 .map(role -> userRoleService.grantRole(saved.getId(), role, actorUserId))
@@ -273,7 +339,4 @@ public class UserServiceImpl implements UserService {
         }
     }
 
-    private String normalizeEmail(String email) {
-        return StringUtils.hasText(email) ? email.trim().toLowerCase(Locale.ROOT) : null;
-    }
 }

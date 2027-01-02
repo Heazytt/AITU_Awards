@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Getter
-public class UserPrincipal extends DefaultOidcUser {
+public class UserPrincipal extends DefaultOidcUser implements AppPrincipal {
 
     private static final long serialVersionUID = 1L;
 

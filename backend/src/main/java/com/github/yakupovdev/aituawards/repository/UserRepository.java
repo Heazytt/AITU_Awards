@@ -28,8 +28,6 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 
     boolean existsByEmailIgnoreCase(String email);
 
-    boolean existsByEmailIgnoreCaseAndIdNot(String email, UUID id);
-
     @Query("""
             select count(u) > 0 from User u
             where u.id = :id and u.blocked = false and u.deleted = false
