@@ -5,7 +5,7 @@ All diagram labels in this directory are in English. Matching Russian versions a
 ## Available diagrams
 
 - [Role-based application flow](bpmn/application-process.mmd) - Microsoft sign-in, faculty, expert, administrator, and automatic processing layers.
-- [Database ERD](erd/erd.mmd) and [SVG export](exports/ERD.svg) cover the current tables for users, roles, audit, and competition configuration. Shaded entities represent planned modules.
+- [Database ERD](erd/erd.mmd) and [SVG export](exports/ERD.svg) cover the current tables for users, roles, audit, competition configuration, applicant profiles, applications, and profile snapshots. Shaded entities represent planned modules.
 
 ## Directory conventions
 
@@ -17,4 +17,4 @@ All diagram labels in this directory are in English. Matching Russian versions a
 
 Save Mermaid code in .mmd files without Markdown code fences. Use matching base names for source and exported files, for example erd/database.mmd and exports/database.svg.
 
-Flyway migrations define the current PostgreSQL schema. When implementing the planned modules, enforce one application per applicant and competition, consistent competition and rule-set references, and one current evaluation revision per expert assignment. The Microsoft Entra tenant and object UUIDs identify a linked user account.
+Flyway migrations define the current PostgreSQL schema. The application schema allows one non-deleted application per applicant and competition and requires nominations and rule sets to belong to the application's competition. The future expert review module requires one current evaluation revision per expert assignment. The Microsoft Entra tenant and object UUIDs identify a linked user account.

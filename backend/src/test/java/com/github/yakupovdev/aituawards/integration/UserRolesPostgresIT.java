@@ -111,7 +111,8 @@ class UserRolesPostgresIT {
         transactions.executeWithoutResult(status -> {
             jdbc.execute("alter table audit_logs disable trigger audit_logs_append_only");
             jdbc.execute("""
-                    truncate table criterion_nominations, criteria, criterion_blocks, rule_sets,
+                    truncate table application_profile_snapshots, applications, applicant_profiles,
+                        criterion_nominations, criteria, criterion_blocks, rule_sets,
                         eligibility_rules, nominations, competition_stages, competitions,
                         user_credentials, user_roles, audit_logs, users
                     """);
@@ -134,7 +135,8 @@ class UserRolesPostgresIT {
 
         assertEquals(List.of("V1__create_users.sql", "V2__create_dictionaries.sql",
                 "V3__create_competition_config.sql", "V4__create_user_roles.sql",
-                "V5__create_user_credentials.sql", "V6__create_audit_logs.sql", "V7__seed_dictionaries.sql"), appliedScripts);
+                "V5__create_user_credentials.sql", "V6__create_audit_logs.sql", "V7__seed_dictionaries.sql",
+                "V8__create_applications.sql"), appliedScripts);
         assertEquals(0, jdbc.queryForObject("""
                 select count(*) from information_schema.columns
                 where table_schema = ? and table_name = 'users' and column_name = 'role'

@@ -31,6 +31,7 @@ Hibernate validates the schema. The default API base URL is
 | `V5__create_user_credentials.sql` | `user_credentials` |
 | `V6__create_audit_logs.sql` | `audit_logs` |
 | `V7__seed_dictionaries.sql` | Four nomination codes and five position codes in `dictionaries` |
+| `V8__create_applications.sql` | Applicant profiles, applications, and application profile snapshots |
 
 The audit changes revise V4 and V5, including their Flyway checksums. If your
 local database already applied the old migrations, point `DB_URL` at a fresh
@@ -138,6 +139,39 @@ An excerpt from a Young Faculty criteria response with illustrative IDs:
   }]
 }
 ```
+
+## Applicant profiles and applications
+
+`applicant_profiles` stores one editable profile per user. A profile can
+start with just the user link. The profile's corporate email is a contact
+address separate from the login email. A position references the shared
+dictionaries. Education and awards use JSONB arrays of objects. Taught
+disciplines use a JSONB array of strings. Unset JSONB fields are SQL `NULL`,
+and an explicitly empty array is stored as `[]`.
+
+`applications` stores the applicant, competition, nomination, and required
+rule set. A new application starts in `DRAFT` and Hibernate manages its
+optimistic locking version. Composite foreign keys require the nomination
+and rule set to belong to the application's competition. A partial unique
+index permits one non-deleted application per applicant and competition across
+all statuses and nominations.
+
+When draft creation is implemented, it will select a published rule set for
+the competition and keep that version on the application. Criteria for an
+existing application will use its stored rule set ID, including after a newer
+version is published. Only a never-submitted draft will be eligible for soft
+deletion. Submitted applications, including returned and finalized ones,
+will be retained. The service will enforce those lifecycle rules.
+
+`application_profile_snapshots` stores up to one current JSONB snapshot per
+application with a separate `captured_at` timestamp. A draft starts without
+a snapshot. When submission is implemented, the transaction will save the
+application and create the snapshot on first submission or update it and
+`captured_at` on resubmission. Edits to the live profile leave the snapshot
+unchanged. Capture will include the position ID, code, and localized title
+along with the candidate details needed for the competition. Authentication
+data and credentials must be excluded. All new foreign keys use
+`ON DELETE RESTRICT`.
 
 ## Authentication
 
@@ -393,7 +427,8 @@ Each integration class creates and removes its own randomly named schema. The
 test account needs permission to create schemas in the test database. Use a
 separate test database for this suite.
 
-The competition schema and role tests use only the versioned migrations.
+The application and competition schema tests and the role tests use only the
+versioned migrations.
 The published competition, password, and Microsoft integration suites also
 exercise the development seeds. Microsoft tests use a controlled OIDC token
 client and decoder.

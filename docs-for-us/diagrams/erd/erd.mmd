@@ -68,7 +68,7 @@ erDiagram
         timestamptz updated_at "необязательное"
         timestamptz deleted_at "необязательное"
         boolean deleted
-        uuid competition_id FK
+        uuid competition_id FK "UNIQUE (id, competition_id)"
         uuid dictionary_id FK
         jsonb title
         jsonb description "необязательное"
@@ -93,7 +93,7 @@ erDiagram
         timestamptz updated_at "необязательное"
         timestamptz deleted_at "необязательное"
         boolean deleted
-        uuid competition_id FK
+        uuid competition_id FK "UNIQUE (id, competition_id)"
         integer version_number
         integer eligible_start_year
         integer eligible_end_year
@@ -160,14 +160,50 @@ erDiagram
         uuid correlation_id "необязательное"
     }
 
-    APPLICATION {
-        uuid application_id PK
-        uuid applicant_id FK
+    applicant_profiles {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "необязательное"
+        uuid user_id FK, UK
+        varchar full_name "необязательное"
+        date birth_date "необязательное"
+        varchar phone "необязательное"
+        varchar corporate_email "необязательное"
+        varchar department "необязательное"
+        uuid position_id FK "необязательное"
+        date position_appointed_at "необязательное"
+        varchar employment_type "необязательное"
+        date aitu_tenure_started_at "необязательное"
+        jsonb education "необязательное"
+        varchar academic_degree "необязательное"
+        varchar academic_title "необязательное"
+        jsonb taught_disciplines "необязательное"
+        jsonb awards "необязательное"
+    }
+
+    applications {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "необязательное"
+        timestamptz deleted_at "необязательное"
+        boolean deleted "по умолчанию FALSE"
+        uuid applicant_id FK "UNIQUE с competition_id при deleted = FALSE"
         uuid competition_id FK
-        uuid nomination_id FK
-        uuid rule_set_id FK
-        string status
-        datetime submitted_at
+        uuid nomination_id FK "составной FK с competition_id"
+        uuid rule_set_id FK "составной FK с competition_id"
+        varchar status "по умолчанию DRAFT"
+        timestamptz submitted_at "необязательное"
+        text returned_reason "необязательное"
+        bigint version "по умолчанию 0"
+    }
+
+    application_profile_snapshots {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "необязательное"
+        uuid application_id FK, UK
+        jsonb data
+        timestamptz captured_at
     }
 
     EMPLOYMENT_PERIOD {
@@ -261,20 +297,23 @@ erDiagram
     criteria ||..o{ criterion_nominations : применяется
     nominations ||..o{ criterion_nominations : использует
 
-    users ||--o{ APPLICATION : подаёт
-    competitions ||--o{ APPLICATION : получает
-    nominations ||--o{ APPLICATION : объединяет
-    rule_sets ||--o{ APPLICATION : применяется_к
+    users ||..o| applicant_profiles : имеет
+    dictionaries o|..o{ applicant_profiles : задаёт_должность
+    users ||..o{ applications : подаёт
+    competitions ||..o{ applications : получает
+    nominations ||..o{ applications : объединяет_в_том_же_конкурсе
+    rule_sets ||..o{ applications : применяется_в_том_же_конкурсе
+    applications ||..o| application_profile_snapshots : имеет
 
     users ||--o{ EMPLOYMENT_PERIOD : имеет
     users ||--o{ EMPLOYMENT_PERIOD : подтверждает
 
-    APPLICATION ||--o{ EVIDENCE : содержит
+    applications ||--o{ EVIDENCE : содержит
     criteria ||--o{ EVIDENCE : подтверждается
     EVIDENCE ||--|{ EVIDENCE_VERSION : имеет_версии
     users ||--o{ EVIDENCE_VERSION : загружает
 
-    APPLICATION ||--o{ EXPERT_ASSIGNMENT : проверяется_через
+    applications ||--o{ EXPERT_ASSIGNMENT : проверяется_через
     criteria ||--o{ EXPERT_ASSIGNMENT : задаёт_область_проверки
     users ||--o{ EXPERT_ASSIGNMENT : назначается_экспертом
     EXPERT_ASSIGNMENT ||--o{ EVALUATION : имеет_ревизии
@@ -282,8 +321,8 @@ erDiagram
     EVIDENCE_VERSION ||--o{ AI_CHECK : проходит_проверку
     criteria ||--o{ AI_CHECK : задаёт_контекст_правил
 
-    APPLICATION ||--o{ COMMISSION_DECISION : получает
+    applications ||--o{ COMMISSION_DECISION : получает
     users ||--o{ COMMISSION_DECISION : вносит
 
     classDef planned fill:#eef1f5,stroke:#748094,color:#242c38
-    class APPLICATION,EMPLOYMENT_PERIOD,EVIDENCE,EVIDENCE_VERSION,EXPERT_ASSIGNMENT,EVALUATION,AI_CHECK,COMMISSION_DECISION planned
+    class EMPLOYMENT_PERIOD,EVIDENCE,EVIDENCE_VERSION,EXPERT_ASSIGNMENT,EVALUATION,AI_CHECK,COMMISSION_DECISION planned
