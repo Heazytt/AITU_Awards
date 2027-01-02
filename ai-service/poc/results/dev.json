@@ -1,0 +1,555 @@
+{
+ "split": "dev",
+ "run_at": "2026-12-22T20:37:45+00:00",
+ "tesseract": "5.3.4",
+ "python": "3.12.3",
+ "cpus": 4,
+ "extractor": "reference-1",
+ "groups": {
+  "text": {
+   "files": 8,
+   "median_cer": 0.0,
+   "max_cer": 0.0,
+   "code_correct": "8/8",
+   "year_correct": "7/7",
+   "page_correct": "7/7",
+   "p95_seconds": 0.01
+  },
+  "scan": {
+   "files": 8,
+   "median_cer": 0.0014,
+   "max_cer": 0.013,
+   "code_correct": "8/8",
+   "year_correct": "7/7",
+   "page_correct": "7/7",
+   "p95_seconds": 1.61
+  },
+  "poor": {
+   "files": 8,
+   "median_cer": 0.191,
+   "max_cer": 0.3512,
+   "code_correct": "5/8",
+   "year_correct": "3/7",
+   "page_correct": "4/7",
+   "p95_seconds": 2.25
+  },
+  "scan+poor": {
+   "files": 16,
+   "median_cer": 0.0314,
+   "max_cer": 0.3512,
+   "code_correct": "13/16",
+   "year_correct": "10/14",
+   "page_correct": "11/14",
+   "p95_seconds": 2.25
+  },
+  "scan+poor kk": {
+   "files": 4,
+   "median_cer": 0.0311,
+   "max_cer": 0.2574,
+   "code_correct": "3/4",
+   "year_correct": "3/4",
+   "page_correct": "3/4",
+   "p95_seconds": 1.14
+  },
+  "scan+poor ru": {
+   "files": 6,
+   "median_cer": 0.0678,
+   "max_cer": 0.1959,
+   "code_correct": "5/6",
+   "year_correct": "3/4",
+   "page_correct": "3/4",
+   "p95_seconds": 1.89
+  },
+  "scan+poor en": {
+   "files": 6,
+   "median_cer": 0.0801,
+   "max_cer": 0.3512,
+   "code_correct": "5/6",
+   "year_correct": "4/6",
+   "page_correct": "5/6",
+   "p95_seconds": 2.25
+  }
+ },
+ "files": [
+  {
+   "file": "dev/d01-text.pdf",
+   "doc": "d01",
+   "split": "dev",
+   "variant": "text",
+   "lang": "ru",
+   "code": "I.7",
+   "year": 2025,
+   "page": 1,
+   "got_code": "I.7",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "Ахметова Динара Сериковна прошла курс повышения квалификации",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.01
+  },
+  {
+   "file": "dev/d01-scan.pdf",
+   "doc": "d01",
+   "split": "dev",
+   "variant": "scan",
+   "lang": "ru",
+   "code": "I.7",
+   "year": 2025,
+   "page": 1,
+   "got_code": "I.7",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "Ахметова Динара Сериковна прошла курс повышения квалификации",
+   "cer": 0.013,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.85
+  },
+  {
+   "file": "dev/d01-poor.pdf",
+   "doc": "d01",
+   "split": "dev",
+   "variant": "poor",
+   "lang": "ru",
+   "code": "I.7",
+   "year": 2025,
+   "page": 1,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.1861,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.15
+  },
+  {
+   "file": "dev/d02-text.pdf",
+   "doc": "d02",
+   "split": "dev",
+   "variant": "text",
+   "lang": "kk",
+   "code": "III.1",
+   "year": 2024,
+   "page": 1,
+   "got_code": "III.1",
+   "got_year": 2024,
+   "got_page": 1,
+   "passage": "«Белсенді оқыту әдістері» атты республикалық әдістемелік семинарды өткізгені үшін",
+   "cer": 0.0,
+   "kazakh_letters": [
+    34,
+    34
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "dev/d02-scan.pdf",
+   "doc": "d02",
+   "split": "dev",
+   "variant": "scan",
+   "lang": "kk",
+   "code": "III.1",
+   "year": 2024,
+   "page": 1,
+   "got_code": "III.1",
+   "got_year": 2024,
+   "got_page": 1,
+   "passage": "«Белсенді оқыту әдістері» атты республикалық әдістемелік семинарды өткізгені үшін",
+   "cer": 0.0,
+   "kazakh_letters": [
+    34,
+    34
+   ],
+   "seconds": 0.77
+  },
+  {
+   "file": "dev/d02-poor.pdf",
+   "doc": "d02",
+   "split": "dev",
+   "variant": "poor",
+   "lang": "kk",
+   "code": "III.1",
+   "year": 2024,
+   "page": 1,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.2574,
+   "kazakh_letters": [
+    29,
+    34
+   ],
+   "seconds": 1.14
+  },
+  {
+   "file": "dev/d03-text.pdf",
+   "doc": "d03",
+   "split": "dev",
+   "variant": "text",
+   "lang": "en",
+   "code": "III.2",
+   "year": 2023,
+   "page": 2,
+   "got_code": "III.2",
+   "got_year": 2023,
+   "got_page": 2,
+   "passage": "Aliya Bekova presented a paper entitled",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "dev/d03-scan.pdf",
+   "doc": "d03",
+   "split": "dev",
+   "variant": "scan",
+   "lang": "en",
+   "code": "III.2",
+   "year": 2023,
+   "page": 2,
+   "got_code": "III.2",
+   "got_year": 2023,
+   "got_page": 2,
+   "passage": "Aliya Bekova presented a paper entitled",
+   "cer": 0.0027,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.61
+  },
+  {
+   "file": "dev/d03-poor.pdf",
+   "doc": "d03",
+   "split": "dev",
+   "variant": "poor",
+   "lang": "en",
+   "code": "III.2",
+   "year": 2023,
+   "page": 2,
+   "got_code": "III.2",
+   "got_year": 2023,
+   "got_page": 2,
+   "passage": "4 “Peer assessment in pryghamming coyks¢s\" a at the International Conference dg Te pid Learning",
+   "cer": 0.2997,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 2.25
+  },
+  {
+   "file": "dev/d04-text.pdf",
+   "doc": "d04",
+   "split": "dev",
+   "variant": "text",
+   "lang": "ru",
+   "code": "II.2",
+   "year": 2022,
+   "page": 2,
+   "got_code": "II.2",
+   "got_year": 2022,
+   "got_page": 2,
+   "passage": "учебное пособие. Астана, 2022. 184 с. ISBN 978-601-00-0000-1",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "dev/d04-scan.pdf",
+   "doc": "d04",
+   "split": "dev",
+   "variant": "scan",
+   "lang": "ru",
+   "code": "II.2",
+   "year": 2022,
+   "page": 2,
+   "got_code": "II.2",
+   "got_year": 2022,
+   "got_page": 2,
+   "passage": "учебное пособие. Астана, 2022. 184 с. ISBN 978-601-00-0000-1",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.45
+  },
+  {
+   "file": "dev/d04-poor.pdf",
+   "doc": "d04",
+   "split": "dev",
+   "variant": "poor",
+   "lang": "ru",
+   "code": "II.2",
+   "year": 2022,
+   "page": 2,
+   "got_code": "II.2",
+   "got_year": 2022,
+   "got_page": 2,
+   "passage": "Сергеев П. А. Введение в базы данных: учебное пособие. Астана, 2022. 184 с.",
+   "cer": 0.1959,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.89
+  },
+  {
+   "file": "dev/d05-text.pdf",
+   "doc": "d05",
+   "split": "dev",
+   "variant": "text",
+   "lang": "kk",
+   "code": "I.5",
+   "year": 2025,
+   "page": 1,
+   "got_code": "I.5",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "«Astana Code» студенттік хакатонында жүлделі орын алған команданың жетекшісі",
+   "cer": 0.0,
+   "kazakh_letters": [
+    12,
+    12
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "dev/d05-scan.pdf",
+   "doc": "d05",
+   "split": "dev",
+   "variant": "scan",
+   "lang": "kk",
+   "code": "I.5",
+   "year": 2025,
+   "page": 1,
+   "got_code": "I.5",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "«Astana Code» студенттік хакатонында жүлделі орын алған команданың жетекшісі",
+   "cer": 0.0124,
+   "kazakh_letters": [
+    12,
+    12
+   ],
+   "seconds": 0.75
+  },
+  {
+   "file": "dev/d05-poor.pdf",
+   "doc": "d05",
+   "split": "dev",
+   "variant": "poor",
+   "lang": "kk",
+   "code": "I.5",
+   "year": 2025,
+   "page": 1,
+   "got_code": "I.5",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "«Astana Code» студенттік хакатонында жүлделі орын алған команданың жетекшісі",
+   "cer": 0.0497,
+   "kazakh_letters": [
+    12,
+    12
+   ],
+   "seconds": 1.03
+  },
+  {
+   "file": "dev/d06-text.pdf",
+   "doc": "d06",
+   "split": "dev",
+   "variant": "text",
+   "lang": "en",
+   "code": "II.1",
+   "year": 2024,
+   "page": 1,
+   "got_code": "II.1",
+   "got_year": 2024,
+   "got_page": 1,
+   "passage": "by Timur Kassymov was published as a MOOC on the Coursera platform in September 2024.",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "dev/d06-scan.pdf",
+   "doc": "d06",
+   "split": "dev",
+   "variant": "scan",
+   "lang": "en",
+   "code": "II.1",
+   "year": 2024,
+   "page": 1,
+   "got_code": "II.1",
+   "got_year": 2024,
+   "got_page": 1,
+   "passage": "by Timur Kassymov was published as a MOOC on the Coursera platform in September 2024.",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.86
+  },
+  {
+   "file": "dev/d06-poor.pdf",
+   "doc": "d06",
+   "split": "dev",
+   "variant": "poor",
+   "lang": "en",
+   "code": "II.1",
+   "year": 2024,
+   "page": 1,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.3512,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.44
+  },
+  {
+   "file": "dev/d07-text.pdf",
+   "doc": "d07",
+   "split": "dev",
+   "variant": "text",
+   "lang": "ru",
+   "code": null,
+   "year": null,
+   "page": null,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "dev/d07-scan.pdf",
+   "doc": "d07",
+   "split": "dev",
+   "variant": "scan",
+   "lang": "ru",
+   "code": null,
+   "year": null,
+   "page": null,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.0049,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.83
+  },
+  {
+   "file": "dev/d07-poor.pdf",
+   "doc": "d07",
+   "split": "dev",
+   "variant": "poor",
+   "lang": "ru",
+   "code": null,
+   "year": null,
+   "page": null,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.1225,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.31
+  },
+  {
+   "file": "dev/d08-text.pdf",
+   "doc": "d08",
+   "split": "dev",
+   "variant": "text",
+   "lang": "en",
+   "code": "I.6",
+   "year": 2023,
+   "page": 1,
+   "got_code": "I.6",
+   "got_year": 2023,
+   "got_page": 1,
+   "passage": "taught as a visiting lecturer at our university under the Erasmus+ programme",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "dev/d08-scan.pdf",
+   "doc": "d08",
+   "split": "dev",
+   "variant": "scan",
+   "lang": "en",
+   "code": "I.6",
+   "year": 2023,
+   "page": 1,
+   "got_code": "I.6",
+   "got_year": 2023,
+   "got_page": 1,
+   "passage": "taught as a visiting lecturer at our university under the Erasmus+ programme",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.78
+  },
+  {
+   "file": "dev/d08-poor.pdf",
+   "doc": "d08",
+   "split": "dev",
+   "variant": "poor",
+   "lang": "en",
+   "code": "I.6",
+   "year": 2023,
+   "page": 1,
+   "got_code": "I.6",
+   "got_year": null,
+   "got_page": 1,
+   "passage": "2 We confirm that Saule Omarova a taught as a visiting lecturerat ou university",
+   "cer": 0.1576,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.16
+  }
+ ]
+}

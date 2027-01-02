@@ -1,0 +1,1035 @@
+{
+ "split": "heldout",
+ "run_at": "2026-12-22T20:39:09+00:00",
+ "tesseract": "5.3.4",
+ "python": "3.12.3",
+ "cpus": 4,
+ "extractor": "reference-1",
+ "groups": {
+  "text": {
+   "files": 16,
+   "median_cer": 0.0,
+   "max_cer": 0.0,
+   "code_correct": "14/16",
+   "year_correct": "11/14",
+   "page_correct": "12/14",
+   "p95_seconds": 0.01
+  },
+  "scan": {
+   "files": 16,
+   "median_cer": 0.0,
+   "max_cer": 0.0206,
+   "code_correct": "14/16",
+   "year_correct": "11/14",
+   "page_correct": "12/14",
+   "p95_seconds": 1.48
+  },
+  "poor": {
+   "files": 16,
+   "median_cer": 0.2928,
+   "max_cer": 0.4804,
+   "code_correct": "9/16",
+   "year_correct": "5/14",
+   "page_correct": "7/14",
+   "p95_seconds": 2.06
+  },
+  "scan+poor": {
+   "files": 32,
+   "median_cer": 0.0427,
+   "max_cer": 0.4804,
+   "code_correct": "23/32",
+   "year_correct": "16/28",
+   "page_correct": "19/28",
+   "p95_seconds": 2.05
+  },
+  "scan+poor kk": {
+   "files": 12,
+   "median_cer": 0.0427,
+   "max_cer": 0.451,
+   "code_correct": "10/12",
+   "year_correct": "7/10",
+   "page_correct": "8/10",
+   "p95_seconds": 1.92
+  },
+  "scan+poor ru": {
+   "files": 10,
+   "median_cer": 0.0544,
+   "max_cer": 0.4804,
+   "code_correct": "7/10",
+   "year_correct": "5/8",
+   "page_correct": "5/8",
+   "p95_seconds": 2.05
+  },
+  "scan+poor en": {
+   "files": 10,
+   "median_cer": 0.1061,
+   "max_cer": 0.4717,
+   "code_correct": "6/10",
+   "year_correct": "4/10",
+   "page_correct": "6/10",
+   "p95_seconds": 2.06
+  }
+ },
+ "files": [
+  {
+   "file": "heldout/h01-text.pdf",
+   "doc": "h01",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "kk",
+   "code": "I.7",
+   "year": 2024,
+   "page": 1,
+   "got_code": "I.7",
+   "got_year": 2024,
+   "got_page": 1,
+   "passage": "тақырыбындағы біліктілікті арттыру курсын 72 сағат көлемінде аяқтағаны үшін берілді.",
+   "cer": 0.0,
+   "kazakh_letters": [
+    31,
+    31
+   ],
+   "seconds": 0.01
+  },
+  {
+   "file": "heldout/h01-scan.pdf",
+   "doc": "h01",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "kk",
+   "code": "I.7",
+   "year": 2024,
+   "page": 1,
+   "got_code": "I.7",
+   "got_year": 2024,
+   "got_page": 1,
+   "passage": "тақырыбындағы біліктілікті арттыру курсын 72 сағат көлемінде аяқтағаны үшін берілді.",
+   "cer": 0.0,
+   "kazakh_letters": [
+    31,
+    31
+   ],
+   "seconds": 0.86
+  },
+  {
+   "file": "heldout/h01-poor.pdf",
+   "doc": "h01",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "kk",
+   "code": "I.7",
+   "year": 2024,
+   "page": 1,
+   "got_code": "I.7",
+   "got_year": 2024,
+   "got_page": 1,
+   "passage": "тақырыбындағы біліктілікті арттыру курфын 72 сағат көлемінде аяқтағаны үшін берілді.",
+   "cer": 0.0649,
+   "kazakh_letters": [
+    28,
+    31
+   ],
+   "seconds": 1.09
+  },
+  {
+   "file": "heldout/h02-text.pdf",
+   "doc": "h02",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "kk",
+   "code": "II.2",
+   "year": 2023,
+   "page": 2,
+   "got_code": "II.2",
+   "got_year": 2023,
+   "got_page": 2,
+   "passage": "оқу құралы. Астана, 2023. 156 б. ISBN 978-601-00-0000-2",
+   "cer": 0.0,
+   "kazakh_letters": [
+    34,
+    34
+   ],
+   "seconds": 0.01
+  },
+  {
+   "file": "heldout/h02-scan.pdf",
+   "doc": "h02",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "kk",
+   "code": "II.2",
+   "year": 2023,
+   "page": 2,
+   "got_code": "II.2",
+   "got_year": 2023,
+   "got_page": 2,
+   "passage": "оқу құралы. Астана, 2023. 156 б. ISBN 978-601-00-0000-2",
+   "cer": 0.0,
+   "kazakh_letters": [
+    34,
+    34
+   ],
+   "seconds": 1.48
+  },
+  {
+   "file": "heldout/h02-poor.pdf",
+   "doc": "h02",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "kk",
+   "code": "II.2",
+   "year": 2023,
+   "page": 2,
+   "got_code": "II.2",
+   "got_year": 2022,
+   "got_page": 2,
+   "passage": "! оқу құралы. Астаңр, 2 | ISBN 978-601 (00.0000",
+   "cer": 0.2968,
+   "kazakh_letters": [
+    25,
+    34
+   ],
+   "seconds": 1.92
+  },
+  {
+   "file": "heldout/h03-text.pdf",
+   "doc": "h03",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "kk",
+   "code": "I.6",
+   "year": 2025,
+   "page": 1,
+   "got_code": "I.6",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "2025 жылғы ақпан айында Гданьск университетінде академиялық ұтқырлық бағдарламасы бойынша",
+   "cer": 0.0,
+   "kazakh_letters": [
+    24,
+    24
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h03-scan.pdf",
+   "doc": "h03",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "kk",
+   "code": "I.6",
+   "year": 2025,
+   "page": 1,
+   "got_code": "I.6",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "2025 жылғы ақпан айында Гданьск университетінде академиялық ұтқырлық бағдарламасы бойынша",
+   "cer": 0.0,
+   "kazakh_letters": [
+    24,
+    24
+   ],
+   "seconds": 0.74
+  },
+  {
+   "file": "heldout/h03-poor.pdf",
+   "doc": "h03",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "kk",
+   "code": "I.6",
+   "year": 2025,
+   "page": 1,
+   "got_code": "I.6",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "3 2025 жылғы ақпан айында Гданьск универ итетінде 3 академиялық ұтқырлық бағдар ізет бө :",
+   "cer": 0.2167,
+   "kazakh_letters": [
+    22,
+    24
+   ],
+   "seconds": 1.02
+  },
+  {
+   "file": "heldout/h04-text.pdf",
+   "doc": "h04",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "kk",
+   "code": "III.2",
+   "year": 2024,
+   "page": 1,
+   "got_code": "III.2",
+   "got_year": 2024,
+   "got_page": 1,
+   "passage": "«Білім берудегі цифрлық шешімдер» атты халықаралық ғылыми-практикалық конференцияға қатысып,",
+   "cer": 0.0,
+   "kazakh_letters": [
+    20,
+    20
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h04-scan.pdf",
+   "doc": "h04",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "kk",
+   "code": "III.2",
+   "year": 2024,
+   "page": 1,
+   "got_code": "III.2",
+   "got_year": 2024,
+   "got_page": 1,
+   "passage": "«Білім берудегі цифрлық шешімдер» атты халықаралық ғылыми-практикалық конференцияға қатысып,",
+   "cer": 0.0,
+   "kazakh_letters": [
+    20,
+    20
+   ],
+   "seconds": 0.78
+  },
+  {
+   "file": "heldout/h04-poor.pdf",
+   "doc": "h04",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "kk",
+   "code": "III.2",
+   "year": 2024,
+   "page": 1,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.2735,
+   "kazakh_letters": [
+    16,
+    20
+   ],
+   "seconds": 1.28
+  },
+  {
+   "file": "heldout/h05-text.pdf",
+   "doc": "h05",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "kk",
+   "code": null,
+   "year": null,
+   "page": null,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.0,
+   "kazakh_letters": [
+    25,
+    25
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h05-scan.pdf",
+   "doc": "h05",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "kk",
+   "code": null,
+   "year": null,
+   "page": null,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.0,
+   "kazakh_letters": [
+    25,
+    25
+   ],
+   "seconds": 0.76
+  },
+  {
+   "file": "heldout/h05-poor.pdf",
+   "doc": "h05",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "kk",
+   "code": null,
+   "year": null,
+   "page": null,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.451,
+   "kazakh_letters": [
+    15,
+    25
+   ],
+   "seconds": 0.9
+  },
+  {
+   "file": "heldout/h06-text.pdf",
+   "doc": "h06",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "kk",
+   "code": "I.1",
+   "year": 2022,
+   "page": 1,
+   "got_code": "I.1",
+   "got_year": 2022,
+   "got_page": 1,
+   "passage": "8D061 «Ақпараттық жүйелер» мамандығы бойынша философия докторы (PhD) дәрежесі берілді.",
+   "cer": 0.0,
+   "kazakh_letters": [
+    22,
+    22
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h06-scan.pdf",
+   "doc": "h06",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "kk",
+   "code": "I.1",
+   "year": 2022,
+   "page": 1,
+   "got_code": "I.1",
+   "got_year": 2022,
+   "got_page": 1,
+   "passage": "80061 «Ақпараттық жүйелер» мамандығы бойынша философия докторы (РПО) дәрежесі берілді.",
+   "cer": 0.0206,
+   "kazakh_letters": [
+    22,
+    22
+   ],
+   "seconds": 0.75
+  },
+  {
+   "file": "heldout/h06-poor.pdf",
+   "doc": "h06",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "kk",
+   "code": "I.1",
+   "year": 2022,
+   "page": 1,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.2526,
+   "kazakh_letters": [
+    19,
+    22
+   ],
+   "seconds": 1.08
+  },
+  {
+   "file": "heldout/h07-text.pdf",
+   "doc": "h07",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "ru",
+   "code": "I.5",
+   "year": 2024,
+   "page": 1,
+   "got_code": "I.5",
+   "got_year": 2024,
+   "got_page": 1,
+   "passage": "Организационный комитет республиканской студенческой олимпиады по информатике",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h07-scan.pdf",
+   "doc": "h07",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "ru",
+   "code": "I.5",
+   "year": 2024,
+   "page": 1,
+   "got_code": "I.5",
+   "got_year": 2024,
+   "got_page": 1,
+   "passage": "Организационный комитет республиканской студенческой олимпиады по информатике",
+   "cer": 0.0042,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.77
+  },
+  {
+   "file": "heldout/h07-poor.pdf",
+   "doc": "h07",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "ru",
+   "code": "I.5",
+   "year": 2024,
+   "page": 1,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.1008,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.06
+  },
+  {
+   "file": "heldout/h08-text.pdf",
+   "doc": "h08",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "ru",
+   "code": "II.1",
+   "year": 2025,
+   "page": 1,
+   "got_code": "II.1",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "Настоящим подтверждается, что курс видеолекций «Операционные системы» (14 занятий),",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h08-scan.pdf",
+   "doc": "h08",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "ru",
+   "code": "II.1",
+   "year": 2025,
+   "page": 1,
+   "got_code": "II.1",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "Настоящим подтверждается, что курс видеолекций «Операционные системы» (14 занятий),",
+   "cer": 0.0081,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.82
+  },
+  {
+   "file": "heldout/h08-poor.pdf",
+   "doc": "h08",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "ru",
+   "code": "II.1",
+   "year": 2025,
+   "page": 1,
+   "got_code": "II.1",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "Б. AKT О РАЗМЕЩЕНИИ Е: видеолекций «Операционные системы» (14 занятий),",
+   "cer": 0.3862,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.2
+  },
+  {
+   "file": "heldout/h09-text.pdf",
+   "doc": "h09",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "ru",
+   "code": "III.1",
+   "year": 2023,
+   "page": 2,
+   "got_code": "III.1",
+   "got_year": 2023,
+   "got_page": 2,
+   "passage": "выдан Литвиновой Ольге Андреевне за проведение мастер-класса",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h09-scan.pdf",
+   "doc": "h09",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "ru",
+   "code": "III.1",
+   "year": 2023,
+   "page": 2,
+   "got_code": "III.1",
+   "got_year": 2023,
+   "got_page": 2,
+   "passage": "выдан Литвиновой Ольге Андреевне за проведение мастер-класса",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.38
+  },
+  {
+   "file": "heldout/h09-poor.pdf",
+   "doc": "h09",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "ru",
+   "code": "III.1",
+   "year": 2023,
+   "page": 2,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.3425,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 2.05
+  },
+  {
+   "file": "heldout/h10-text.pdf",
+   "doc": "h10",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "ru",
+   "code": "I.2",
+   "year": 2021,
+   "page": 1,
+   "got_code": "I.2",
+   "got_year": 2021,
+   "got_page": 1,
+   "passage": "Жаксыбекову Нурлану Амангельдиевичу присвоено ученое звание",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h10-scan.pdf",
+   "doc": "h10",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "ru",
+   "code": "I.2",
+   "year": 2021,
+   "page": 1,
+   "got_code": "I.2",
+   "got_year": 2021,
+   "got_page": 1,
+   "passage": "Жаксыбекову Нурлану Амангельдиевичу присвоено ученое звание",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.8
+  },
+  {
+   "file": "heldout/h10-poor.pdf",
+   "doc": "h10",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "ru",
+   "code": "I.2",
+   "year": 2021,
+   "page": 1,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.2439,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.21
+  },
+  {
+   "file": "heldout/h11-text.pdf",
+   "doc": "h11",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "ru",
+   "code": null,
+   "year": null,
+   "page": null,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h11-scan.pdf",
+   "doc": "h11",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "ru",
+   "code": null,
+   "year": null,
+   "page": null,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.71
+  },
+  {
+   "file": "heldout/h11-poor.pdf",
+   "doc": "h11",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "ru",
+   "code": null,
+   "year": null,
+   "page": null,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.4804,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.02
+  },
+  {
+   "file": "heldout/h12-text.pdf",
+   "doc": "h12",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "en",
+   "code": "II.2",
+   "year": 2024,
+   "page": 1,
+   "got_code": "II.2",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "Extract from the minutes No. 7 The Council approved the new course syllabus",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h12-scan.pdf",
+   "doc": "h12",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "en",
+   "code": "II.2",
+   "year": 2024,
+   "page": 1,
+   "got_code": "II.2",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "Extract from the minutes No. 7 The Council approved the new course syllabus",
+   "cer": 0.004,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.76
+  },
+  {
+   "file": "heldout/h12-poor.pdf",
+   "doc": "h12",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "en",
+   "code": "II.2",
+   "year": 2024,
+   "page": 1,
+   "got_code": "II.2",
+   "got_year": 2025,
+   "got_page": 1,
+   "passage": "3 Extract from the minutes No. 7 3 The Council эбргомеенне пек соигзе syllabus",
+   "cer": 0.4413,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.26
+  },
+  {
+   "file": "heldout/h13-text.pdf",
+   "doc": "h13",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "en",
+   "code": "I.7",
+   "year": 2023,
+   "page": 1,
+   "got_code": "I.7",
+   "got_year": 2023,
+   "got_page": 1,
+   "passage": "Arman Dzhaksybekov has successfully completed the internship",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h13-scan.pdf",
+   "doc": "h13",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "en",
+   "code": "I.7",
+   "year": 2023,
+   "page": 1,
+   "got_code": "I.7",
+   "got_year": 2023,
+   "got_page": 1,
+   "passage": "Arman Dzhaksybekov has successfully completed the internship",
+   "cer": 0.0093,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.78
+  },
+  {
+   "file": "heldout/h13-poor.pdf",
+   "doc": "h13",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "en",
+   "code": "I.7",
+   "year": 2023,
+   "page": 1,
+   "got_code": "I.7",
+   "got_year": 2023,
+   "got_page": 1,
+   "passage": "3 Arman Dzhaksybekov ы has successfully completed the internship",
+   "cer": 0.3472,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.25
+  },
+  {
+   "file": "heldout/h14-text.pdf",
+   "doc": "h14",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "en",
+   "code": "I.5",
+   "year": 2025,
+   "page": 2,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h14-scan.pdf",
+   "doc": "h14",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "en",
+   "code": "I.5",
+   "year": 2025,
+   "page": 2,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.38
+  },
+  {
+   "file": "heldout/h14-poor.pdf",
+   "doc": "h14",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "en",
+   "code": "I.5",
+   "year": 2025,
+   "page": 2,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.4717,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 2.06
+  },
+  {
+   "file": "heldout/h15-text.pdf",
+   "doc": "h15",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "en",
+   "code": "III.2",
+   "year": 2022,
+   "page": 1,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h15-scan.pdf",
+   "doc": "h15",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "en",
+   "code": "III.2",
+   "year": 2022,
+   "page": 1,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.74
+  },
+  {
+   "file": "heldout/h15-poor.pdf",
+   "doc": "h15",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "en",
+   "code": "III.2",
+   "year": 2022,
+   "page": 1,
+   "got_code": null,
+   "got_year": null,
+   "got_page": null,
+   "passage": null,
+   "cer": 0.2887,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.01
+  },
+  {
+   "file": "heldout/h16-text.pdf",
+   "doc": "h16",
+   "split": "heldout",
+   "variant": "text",
+   "lang": "en",
+   "code": "II.1",
+   "year": 2023,
+   "page": 1,
+   "got_code": "II.1",
+   "got_year": 2023,
+   "got_page": 1,
+   "passage": "PUBLICATION NOTICE The e-course \"Discrete Mathematics\"",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.0
+  },
+  {
+   "file": "heldout/h16-scan.pdf",
+   "doc": "h16",
+   "split": "heldout",
+   "variant": "scan",
+   "lang": "en",
+   "code": "II.1",
+   "year": 2023,
+   "page": 1,
+   "got_code": "II.1",
+   "got_year": 2023,
+   "got_page": 1,
+   "passage": "PUBLICATION NOTICE The e-course \"Discrete Mathematics\"",
+   "cer": 0.0,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 0.76
+  },
+  {
+   "file": "heldout/h16-poor.pdf",
+   "doc": "h16",
+   "split": "heldout",
+   "variant": "poor",
+   "lang": "en",
+   "code": "II.1",
+   "year": 2023,
+   "page": 1,
+   "got_code": "II.1",
+   "got_year": 2023,
+   "got_page": 1,
+   "passage": "3 PUBLICATION NOTICE 4 The e-course “Discrete Mathematics\"",
+   "cer": 0.2028,
+   "kazakh_letters": [
+    0,
+    0
+   ],
+   "seconds": 1.15
+  }
+ ]
+}
