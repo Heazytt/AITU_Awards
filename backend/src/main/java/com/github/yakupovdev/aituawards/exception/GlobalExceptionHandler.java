@@ -30,8 +30,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponseDto> handleBusinessException(BusinessException exception,
                                                                      WebRequest request) {
+        Map<String, String> fieldErrors = exception instanceof FieldValidationException validation
+                ? validation.getFieldErrors() : Map.of();
         return ResponseEntity.status(exception.getStatus())
-                .body(error(exception.getStatus(), exception.getMessage(), request, Map.of()));
+                .body(error(exception.getStatus(), exception.getMessage(), request, fieldErrors));
     }
 
     @ExceptionHandler(ConstraintViolationException.class)

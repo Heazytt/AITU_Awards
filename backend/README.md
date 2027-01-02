@@ -173,6 +173,80 @@ along with the candidate details needed for the competition. Authentication
 data and credentials must be excluded. All new foreign keys use
 `ON DELETE RESTRICT`.
 
+### Applicant profile and dictionary API
+
+| Endpoint | Access | Successful response |
+| --- | --- | --- |
+| `GET /api/me/profile` | Active user with any role | 200 with their current or initial profile |
+| `PUT /api/me/profile` | Active user with any role and a valid CSRF token | 200 with their saved or unchanged profile |
+| `GET /api/users/{id}/profile` | Active global `ADMIN` | 200 with the selected user's profile, including for blocked users |
+| `GET /api/dictionaries?type=POSITION` | Active user with any role | 200 with active entries of the requested type |
+
+These routes use the current session and role checks. Password sessions require
+current credentials and a completed temporary-password change. Administrative
+profile reads return 404 for missing or deleted users.
+
+If a user has no saved profile, a read returns `fullName` from the account
+display name and `corporateEmail` from the account email. The other scalar
+fields and `updatedAt` are null, and collections are empty arrays. Reads
+leave storage and audit unchanged. Once a profile exists, its stored values
+are used. The response's `updatedAt` is the last save time, using the creation
+time for the first save.
+
+A saved profile response can look like this.
+
+```json
+{
+  "fullName": "Ilya Ivanov",
+  "birthDate": "1990-03-24",
+  "phone": "+77010000000",
+  "corporateEmail": "ivanov@astanait.edu.kz",
+  "department": "School of Cybersecurity",
+  "positionCode": "SENIOR_LECTURER",
+  "positionAppointedAt": "2023-09-01",
+  "employmentType": "FULL_TIME",
+  "aituTenureStartedAt": "2019-09-01",
+  "education": [{"institution": "AITU", "specialty": "Computer Science", "year": 2018}],
+  "academicDegree": null,
+  "academicTitle": null,
+  "taughtDisciplines": ["Databases"],
+  "awards": [{"title": "Teaching Award", "year": 2022}],
+  "updatedAt": "2027-01-02T08:00:00Z"
+}
+```
+
+Send only fields to change in a PUT. For example, a request body of
+`{"department":"School of Cybersecurity"}` changes just the department.
+Omitted fields keep their values. Explicit `null` clears an optional field.
+An empty array also clears a collection. The first save starts with the account name
+and email, then applies the supplied fields. An empty object `{}` returns
+the current representation without a write. Repeating the same values on a
+saved profile preserves its timestamp and produces no audit event.
+
+`fullName`, `department`, `academicDegree`, and `academicTitle` allow up to
+255 characters. A supplied phone must use E.164 and the corporate email
+must be valid and at most 320 characters. Dates use `YYYY-MM-DD`. Birth date
+must be earlier than today, and the appointment and tenure dates must be
+today or earlier. `employmentType` is `FULL_TIME` or `PART_TIME`.
+Education and awards accept arrays of objects with optional properties.
+Taught disciplines accept an array of strings. A supplied position code
+must reference an active `POSITION` entry. Invalid profile fields return
+400 with details in `fieldErrors`.
+
+The dictionary endpoint requires `type=POSITION` or `type=NOMINATION`.
+It returns `id`, `type`, `code`, localized `title` (`kk`, `ru`, `en`), and
+`sortOrder` for each active entry. Results are sorted by `sortOrder`, then
+`code`, then `id`. An empty dictionary returns `[]`. A missing or unknown
+type returns 400.
+
+Profile saves and their audit events commit together. Creation records
+`APPLICANT_PROFILE_CREATED` with a null `oldValue`. Updates record
+`APPLICANT_PROFILE_UPDATED` with only changed fields. Both events use the
+profile ID, the acting user's ID, and a null competition ID. Changes to
+`fullName`, `birthDate`, `phone`, and `corporateEmail` appear by name in
+`changedFields`. Changed professional fields can also include their old
+and new values.
+
 ## Authentication
 
 Password sign-in and Microsoft OpenID Connect use the same account ID, roles
@@ -381,6 +455,7 @@ entity UUID is generic. Actor and competition references use
 | Role assignments | `USER_ROLE_GRANTED`, `USER_ROLE_REVOKED` |
 | Credentials and identity | `USER_CREDENTIALS_CREATED`, `USER_PASSWORD_RESET`, `USER_PASSWORD_CHANGED`, `USER_MICROSOFT_LINKED` |
 | Sessions | `LOGIN_SUCCESS` for `PASSWORD` or `MICROSOFT`, and `LOGOUT` for explicit sign-out |
+| Applicant profiles | `APPLICANT_PROFILE_CREATED`, `APPLICANT_PROFILE_UPDATED` |
 
 Other modules can call `AuditLogService.record(AuditEvent)` inside the
 business transaction. The `MANDATORY` propagation makes an audit failure
@@ -429,6 +504,6 @@ separate test database for this suite.
 
 The application and competition schema tests and the role tests use only the
 versioned migrations.
-The published competition, password, and Microsoft integration suites also
+The applicant profile API, published competition, password, and Microsoft integration suites also
 exercise the development seeds. Microsoft tests use a controlled OIDC token
 client and decoder.

@@ -2,6 +2,7 @@ package com.github.yakupovdev.aituawards.service;
 
 import com.github.yakupovdev.aituawards.model.dto.PaginationResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.UserDto;
+import com.github.yakupovdev.aituawards.model.dto.user.UserProfileDefaultsDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.GetUsersRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.UpdateUserRequestDto;
@@ -18,6 +19,10 @@ public interface UserService {
     boolean isActiveGlobalAdmin(UUID userId);
 
     void requireExistingUser(UUID id);
+
+    UserProfileDefaultsDto getProfileDefaults(UUID id);
+
+    UserProfileDefaultsDto getProfileDefaultsForUpdate(UUID id);
 
     void preventLastAdminRemoval(UUID id);
 

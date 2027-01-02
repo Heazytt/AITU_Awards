@@ -9,6 +9,7 @@ import com.github.yakupovdev.aituawards.mapper.UserMapper;
 import com.github.yakupovdev.aituawards.model.dto.PaginationResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.audit.AuditEvent;
 import com.github.yakupovdev.aituawards.model.dto.user.UserDto;
+import com.github.yakupovdev.aituawards.model.dto.user.UserProfileDefaultsDto;
 import com.github.yakupovdev.aituawards.model.dto.user.UserRoleDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRoleRequestDto;
@@ -71,6 +72,21 @@ public class UserServiceImpl implements UserService {
         if (!userRepository.existsByIdAndDeletedFalse(id)) {
             throw new NotFoundException("User not found");
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UserProfileDefaultsDto getProfileDefaults(UUID id) {
+        User user = getExistingUser(id);
+        return new UserProfileDefaultsDto(user.getDisplayName(), user.getEmail());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UserProfileDefaultsDto getProfileDefaultsForUpdate(UUID id) {
+        User user = getExistingUserForUpdate(id);
+        requireEnabled(user);
+        return new UserProfileDefaultsDto(user.getDisplayName(), user.getEmail());
     }
 
     @Override
