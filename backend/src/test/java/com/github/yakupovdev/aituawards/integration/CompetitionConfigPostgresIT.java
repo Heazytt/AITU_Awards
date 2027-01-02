@@ -180,7 +180,7 @@ class CompetitionConfigPostgresIT {
 
         Nomination savedYoung = nominations.findById(young.getId()).orElseThrow();
         assertFalse(Hibernate.isInitialized(savedYoung.getDictionary()));
-        assertEquals("YOUNG_FACULTY", savedYoung.getDictionary().getCode());
+        assertEquals("TEST_YOUNG_FACULTY", savedYoung.getDictionary().getCode());
         assertEquals(UPDATED_TITLE, savedYoung.getDictionary().getTitle());
         assertEquals(TITLE, savedYoung.getTitle());
         assertEquals(new BigDecimal("30.00"), savedYoung.getPassingScore());
@@ -391,7 +391,7 @@ class CompetitionConfigPostgresIT {
     private Dictionary dictionary(String code) {
         var dictionary = new Dictionary();
         dictionary.setType(DictionaryType.NOMINATION);
-        dictionary.setCode(code);
+        dictionary.setCode("TEST_" + code);
         dictionary.setTitle(TITLE);
         return dictionaries.save(dictionary);
     }

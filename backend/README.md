@@ -1,11 +1,12 @@
 # Backend
 
 Java + Spring Boot. Implements authentication, user and role management, and
-persistence for competition configuration.
+read access to published competition configuration.
 
 - `src/main/java/` contains application source code.
 - `src/main/resources/` contains resources and configuration without secrets.
 - `src/main/resources/db/migration/` contains PostgreSQL migrations.
+- `src/main/resources/db/testdata/` contains repeatable development seeds.
 - `src/test/` contains tests.
 
 ## Local setup
@@ -29,6 +30,7 @@ Hibernate validates the schema. The default API base URL is
 | `V4__create_user_roles.sql` | `user_roles` |
 | `V5__create_user_credentials.sql` | `user_credentials` |
 | `V6__create_audit_logs.sql` | `audit_logs` |
+| `V7__seed_dictionaries.sql` | Four nomination codes and five position codes in `dictionaries` |
 
 The audit changes revise V4 and V5, including their Flyway checksums. If your
 local database already applied the old migrations, point `DB_URL` at a fresh
@@ -47,10 +49,95 @@ with `kk`, `ru`, and `en` fields persisted as JSONB.
 Each rule-set version has its own achievement-year range, blocks, and
 hierarchical criteria. Criteria reference their parent within the same block.
 Explicit rows link a criterion or subcriterion to individual nominations. The
-service that writes these links must check that both sides belong to the same
-competition. Future publication logic must freeze the published structure and
-create independent rows for a new version. Competition administration,
-publication, eligibility evaluation, and scoring are planned features.
+criteria API uses the highest version number in the nomination's competition
+with a publication timestamp at or before the current time and a non-deleted
+rule set. Each published version is immutable. New versions have their own
+blocks, criteria, and nomination links.
+
+### Development data
+
+`db/migration/V7__seed_dictionaries.sql` seeds the shared nomination and
+position dictionaries in every environment. `db/testdata/R__seed_test_competition.sql`
+creates the published 2026–2027 test competition, six stages, four nominations,
+and rule-set version 1 for achievements from 2022 through 2026. On the first
+run, submissions open one day before the seed timestamp and close 90 days
+after it. The five consecutive stages that follow last 7, 21, 7, 7 and 1 day
+respectively. Reapplying the seed preserves the existing competition and dates.
+
+Version 1 contains the 13 top-level criteria from the frontend prototype,
+with block maxima of 40, 50, and 10, and the eligibility rules that can be
+represented with the prototype's available thresholds and positions. The
+nomination links follow the prototype's common criteria set for application
+nominations, with the Young Faculty exclusions from the task. Evidence flags
+follow the prototype's file requirements for nominee-confirmed achievements.
+Student Choice has a passing score of 0, uses survey results, and requires no
+application. The full eligibility rules, scoring formulas, numbered
+subcriteria, and exact applicability and evidence rules require the original
+specification. Criteria without a documented formula use the prototype's
+manual score entry. Adding the complete rules to an already seeded database
+requires a new published version.
+
+### Published competition API
+
+All three routes require an active authenticated user with a current role
+assignment. An anonymous request returns 401 and a denied session returns 403.
+An invalid UUID returns 400. An unavailable published resource returns 404.
+
+| Endpoint | Response |
+| --- | --- |
+| `GET /api/competitions/current` | Published competition with its ID, title, academic years, and stages ordered by start time and type |
+| `GET /api/competitions/{id}/nominations` | Array of active nominations with dictionary code, localized title and description, passing score, application flag, and eligibility rules ordered by `sortOrder` and ID |
+| `GET /api/nominations/{id}/criteria` | Published rule-set version, eligible year range, and criteria tree for the nomination |
+
+The current competition is selected from non-deleted published competitions.
+A competition with a `SUBMISSION` stage satisfying `startsAt <= now < endsAt`
+has priority. Within either group, the API orders competitions by descending
+start year, end year, creation timestamp, and ID.
+
+Blocks and criteria within each level are sorted by `sortOrder` and code.
+`fullCode` combines the block code with the criterion's local code, for
+example `I.6.1.2`. `applicable: true` marks a direct link to the nomination.
+Ancestors retained for their descendants have `applicable: false` unless
+they also have a direct link. Block maxima keep their configured values.
+A nomination with no applicable criteria receives `"blocks": []`.
+
+An excerpt from a Young Faculty criteria response with illustrative IDs:
+
+```json
+{
+  "nominationId": "d5da16df-9b22-45ce-94cd-3147227b60f2",
+  "ruleSetId": "6cb2fe03-6ecb-4a9e-9a8d-adcb436ba782",
+  "versionNumber": 1,
+  "eligibleStartYear": 2022,
+  "eligibleEndYear": 2026,
+  "blocks": [{
+    "id": "f7db1782-aed7-4981-a8c0-644377d01c43",
+    "code": "I",
+    "title": {"kk": "Академиялық қызмет", "ru": "Академическая деятельность", "en": "Academic activity"},
+    "maxScore": 40,
+    "sortOrder": 1,
+    "criteria": [{
+      "id": "d14efefb-bae8-46b1-8ec0-2cb9ca3ed99b",
+      "code": "7",
+      "fullCode": "I.7",
+      "title": {
+        "kk": "Біліктілікті арттыру, соңғы 3 жылда кемінде 72 сағат",
+        "ru": "Повышение квалификации, не менее 72 часов за 3 года",
+        "en": "Professional development, 72+ hours in the last 3 years"
+      },
+      "scoringType": "FIXED",
+      "score": 5,
+      "maxScore": 5,
+      "maxCount": null,
+      "sortOrder": 7,
+      "evidenceRequired": true,
+      "confirmationSource": "NOMINEE",
+      "applicable": true,
+      "children": []
+    }]
+  }]
+}
+```
 
 ## Authentication
 
@@ -167,8 +254,8 @@ absent. It leaves existing users, roles and passwords intact on reapplication.
 
 **Before production, remove `classpath:db/testdata` from Flyway locations in
 `application.yaml` and provision the first administrator securely.** Use a
-database without the development accounts. Removing the Flyway location alone
-does not remove accounts from a previously seeded database.
+database free of the development accounts and test competition. Both remain
+in databases that have already applied the seeds.
 
 ## User API
 
@@ -306,6 +393,7 @@ Each integration class creates and removes its own randomly named schema. The
 test account needs permission to create schemas in the test database. Use a
 separate test database for this suite.
 
-The existing competition and role tests use only the versioned migrations.
-The password and Microsoft integration suites also exercise the development
-seed. Microsoft tests use a controlled OIDC token client and decoder.
+The competition schema and role tests use only the versioned migrations.
+The published competition, password, and Microsoft integration suites also
+exercise the development seeds. Microsoft tests use a controlled OIDC token
+client and decoder.

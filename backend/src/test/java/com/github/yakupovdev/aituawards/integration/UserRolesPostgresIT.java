@@ -134,7 +134,7 @@ class UserRolesPostgresIT {
 
         assertEquals(List.of("V1__create_users.sql", "V2__create_dictionaries.sql",
                 "V3__create_competition_config.sql", "V4__create_user_roles.sql",
-                "V5__create_user_credentials.sql", "V6__create_audit_logs.sql"), appliedScripts);
+                "V5__create_user_credentials.sql", "V6__create_audit_logs.sql", "V7__seed_dictionaries.sql"), appliedScripts);
         assertEquals(0, jdbc.queryForObject("""
                 select count(*) from information_schema.columns
                 where table_schema = ? and table_name = 'users' and column_name = 'role'
