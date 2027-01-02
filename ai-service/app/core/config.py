@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     queue_prefix: str = ""
     retry_delays_s: Annotated[tuple[float, ...], NoDecode] = (60, 300, 900)
     crash_limit: int = Field(3, ge=1)
+    health_host: str = "127.0.0.1"
+    health_port: int = Field(8081, ge=0, le=65535)
 
     storage_root: Path = Path("storage")
     extractor: str = "reference"
