@@ -15,8 +15,3 @@ CREATE TABLE user_credentials (
         (temporary_password_expires_at IS NULL OR temporary_password_expires_at > password_changed_at)
     )
 );
-
-ALTER TABLE user_audit_logs DROP CONSTRAINT ck_user_audit_logs_action;
-ALTER TABLE user_audit_logs ADD CONSTRAINT ck_user_audit_logs_action
-    CHECK (action IN ('ROLE_GRANTED', 'ROLE_REVOKED', 'CREDENTIALS_CREATED', 'PASSWORD_RESET',
-                      'PASSWORD_CHANGED', 'MICROSOFT_LINKED'));

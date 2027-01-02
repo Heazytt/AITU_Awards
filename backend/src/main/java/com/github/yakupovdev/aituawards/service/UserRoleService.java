@@ -20,7 +20,7 @@ public interface UserRoleService {
 
     UserRoleDto grantRole(UUID userId, CreateUserRoleRequestDto request, UUID actorUserId);
 
-    void revokeRole(UserRoleDto assignment, UUID actorUserId);
+    void revokeRole(UserRoleDto assignment, UUID actorUserId, String reason);
 
     void lockAdminChanges();
 }

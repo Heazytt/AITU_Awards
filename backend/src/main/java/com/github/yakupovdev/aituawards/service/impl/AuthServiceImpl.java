@@ -59,9 +59,9 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
-    public TemporaryPasswordResponseDto resetPassword(UUID userId, UUID actorUserId) {
+    public TemporaryPasswordResponseDto resetPassword(UUID userId, UUID actorUserId, String reason) {
         users.lockCredentialAccount(userId, false);
-        return credentials.reset(userId, actorUserId);
+        return credentials.reset(userId, actorUserId, reason);
     }
 
     @Override

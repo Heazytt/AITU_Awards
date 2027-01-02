@@ -144,17 +144,20 @@ erDiagram
         uuid created_by FK "необязательное"
     }
 
-    user_audit_logs {
+    audit_logs {
         uuid id PK
-        uuid actor_user_id FK "необязательное"
-        uuid target_user_id FK
-        varchar previous_role "необязательное"
-        varchar new_role "необязательное"
-        boolean previous_enabled "необязательное"
-        boolean new_enabled "необязательное"
         timestamptz occurred_at
-        varchar action "необязательное"
+        uuid actor_user_id FK "необязательное"
+        varchar actor_name "необязательное"
+        varchar action
+        varchar entity_type
+        uuid entity_id
         uuid competition_id FK "необязательное"
+        jsonb old_value "необязательное"
+        jsonb new_value "необязательное"
+        text reason "необязательное"
+        varchar ip_address "необязательное"
+        uuid correlation_id "необязательное"
     }
 
     APPLICATION {
@@ -240,22 +243,12 @@ erDiagram
         datetime decided_at
     }
 
-    AUDIT_LOG {
-        uuid audit_log_id PK
-        uuid actor_user_id FK
-        string action
-        string entity_type
-        uuid entity_id
-        datetime occurred_at
-    }
-
     users ||..o| user_credentials : имеет
     users ||..o{ user_roles : имеет
     users o|..o{ user_roles : назначает
     competitions o|..o{ user_roles : ограничивает_роль
-    users o|..o{ user_audit_logs : инициирует
-    users ||..o{ user_audit_logs : является_целью
-    competitions o|..o{ user_audit_logs : задаёт_контекст
+    users o|..o{ audit_logs : инициирует
+    competitions o|..o{ audit_logs : задаёт_контекст
     competitions o|..o{ competitions : источник_копирования
     competitions ||..o{ competition_stages : содержит_этапы
     competitions ||..o{ nominations : содержит_номинации
@@ -292,7 +285,5 @@ erDiagram
     APPLICATION ||--o{ COMMISSION_DECISION : получает
     users ||--o{ COMMISSION_DECISION : вносит
 
-    users o|--o{ AUDIT_LOG : совершает_действие
-
     classDef planned fill:#eef1f5,stroke:#748094,color:#242c38
-    class APPLICATION,EMPLOYMENT_PERIOD,EVIDENCE,EVIDENCE_VERSION,EXPERT_ASSIGNMENT,EVALUATION,AI_CHECK,COMMISSION_DECISION,AUDIT_LOG planned
+    class APPLICATION,EMPLOYMENT_PERIOD,EVIDENCE,EVIDENCE_VERSION,EXPERT_ASSIGNMENT,EVALUATION,AI_CHECK,COMMISSION_DECISION planned

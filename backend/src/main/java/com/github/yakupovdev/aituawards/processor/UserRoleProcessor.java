@@ -34,13 +34,13 @@ public class UserRoleProcessor {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void revokeRole(UUID userId, UUID roleId, UUID actorUserId) {
+    public void revokeRole(UUID userId, UUID roleId, UUID actorUserId, String reason) {
         roleService.lockAdminChanges();
         userService.requireExistingUser(userId);
         UserRoleDto assignment = roleService.getRole(userId, roleId);
         if (assignment.role() == Role.ADMIN && assignment.competitionId() == null) {
             userService.preventLastAdminRemoval(userId);
         }
-        roleService.revokeRole(assignment, actorUserId);
+        roleService.revokeRole(assignment, actorUserId, reason);
     }
 }

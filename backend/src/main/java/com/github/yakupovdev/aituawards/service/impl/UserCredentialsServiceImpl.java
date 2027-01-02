@@ -6,13 +6,14 @@ import com.github.yakupovdev.aituawards.exception.ConflictException;
 import com.github.yakupovdev.aituawards.exception.DatabaseConstraints;
 import com.github.yakupovdev.aituawards.exception.ForbiddenException;
 import com.github.yakupovdev.aituawards.exception.NotFoundException;
+import com.github.yakupovdev.aituawards.model.dto.audit.AuditEvent;
 import com.github.yakupovdev.aituawards.model.dto.auth.PasswordLoginDto;
 import com.github.yakupovdev.aituawards.model.dto.auth.response.TemporaryPasswordResponseDto;
 import com.github.yakupovdev.aituawards.model.entity.User;
 import com.github.yakupovdev.aituawards.model.entity.UserCredentials;
-import com.github.yakupovdev.aituawards.model.enums.UserAuditAction;
+import com.github.yakupovdev.aituawards.model.enums.AuditAction;
 import com.github.yakupovdev.aituawards.repository.UserCredentialsRepository;
-import com.github.yakupovdev.aituawards.service.UserAuditLogService;
+import com.github.yakupovdev.aituawards.service.AuditLogService;
 import com.github.yakupovdev.aituawards.service.UserCredentialsService;
 import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,13 +35,13 @@ public class UserCredentialsServiceImpl implements UserCredentialsService {
 
     private final UserCredentialsRepository repository;
     private final EntityManager entityManager;
-    private final UserAuditLogService audit;
+    private final AuditLogService audit;
     private final PasswordEncoder encoder;
     private final Duration temporaryPasswordTtl;
     private final SecureRandom random = new SecureRandom();
 
     public UserCredentialsServiceImpl(UserCredentialsRepository repository, EntityManager entityManager,
-                                      UserAuditLogService audit, PasswordEncoder encoder,
+                                      AuditLogService audit, PasswordEncoder encoder,
                                       @Value("${app.auth.temporary-password-ttl}") Duration temporaryPasswordTtl) {
         if (temporaryPasswordTtl.compareTo(Duration.ofSeconds(1)) < 0) {
             throw new IllegalArgumentException("Temporary password TTL must be at least one second");
@@ -93,19 +94,22 @@ public class UserCredentialsServiceImpl implements UserCredentialsService {
             }
             throw exception;
         }
-        audit.recordAuthenticationChange(actorUserId, userId, UserAuditAction.CREDENTIALS_CREATED);
+        audit.record(actorUserId, AuditEvent.user(AuditAction.USER_CREDENTIALS_CREATED, userId,
+                null, passwordMetadata(credentials), null));
         return new TemporaryPasswordResponseDto(password, expiresAt);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public TemporaryPasswordResponseDto reset(UUID userId, UUID actorUserId) {
+    public TemporaryPasswordResponseDto reset(UUID userId, UUID actorUserId, String reason) {
         UserCredentials credentials = requireCredentials(userId);
         String password = generatePassword();
         Instant now = Instant.now();
         Instant expiresAt = now.plus(temporaryPasswordTtl);
+        var previous = passwordMetadata(credentials);
         credentials.replacePassword(encoder.encode(password), now, expiresAt);
-        audit.recordAuthenticationChange(actorUserId, userId, UserAuditAction.PASSWORD_RESET);
+        audit.record(actorUserId, AuditEvent.user(AuditAction.USER_PASSWORD_RESET, userId,
+                previous, passwordMetadata(credentials), reason));
         return new TemporaryPasswordResponseDto(password, expiresAt);
     }
 
@@ -118,8 +122,10 @@ public class UserCredentialsServiceImpl implements UserCredentialsService {
             throw new BadRequestException("New password must differ from the current password");
         }
 
+        var previous = passwordMetadata(credentials);
         credentials.replacePassword(encoder.encode(newPassword), Instant.now(), null);
-        audit.recordAuthenticationChange(userId, userId, UserAuditAction.PASSWORD_CHANGED);
+        audit.record(userId, AuditEvent.user(AuditAction.USER_PASSWORD_CHANGED, userId,
+                previous, passwordMetadata(credentials), null));
     }
 
     @Override
@@ -130,6 +136,14 @@ public class UserCredentialsServiceImpl implements UserCredentialsService {
             throw new ForbiddenException("Change your temporary password first");
         }
         verifyPassword(credentials, expectedVersion, currentPassword);
+    }
+
+    private PasswordMetadata passwordMetadata(UserCredentials credentials) {
+        return new PasswordMetadata(credentials.getCredentialVersion(), credentials.isMustChangePassword(),
+                credentials.getPasswordChangedAt());
+    }
+
+    private record PasswordMetadata(long credentialVersion, boolean mustChangePassword, Instant passwordChangedAt) {
     }
 
     private UserCredentials requireCredentials(UUID userId) {

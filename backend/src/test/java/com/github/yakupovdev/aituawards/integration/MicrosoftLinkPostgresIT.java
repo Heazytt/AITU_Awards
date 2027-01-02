@@ -95,11 +95,45 @@ class MicrosoftLinkPostgresIT {
                 .andExpect(jsonPath("$.roles[0].role").value("PARTICIPANT"));
         UUID id = userId(email);
         assertEquals(0, jdbc.queryForObject("select count(*) from user_credentials where user_id = ?", Integer.class, id));
+        assertEquals(1, microsoftLoginCount(id));
+        assertEquals(4, jdbc.queryForObject("select count(*) from audit_logs where entity_id = ?", Integer.class, id));
+        assertEquals(1, jdbc.queryForObject("""
+                select count(distinct correlation_id) from audit_logs where entity_id = ?
+                """, Integer.class, id));
+        assertEquals(0, jdbc.queryForObject("""
+                select count(*) from audit_logs where entity_id = ? and (correlation_id is null or ip_address is null)
+                """, Integer.class, id));
+        assertEquals(2, jdbc.queryForObject("""
+                select count(*) from audit_logs where entity_id = ? and actor_user_id is null and actor_name is null
+                  and action in ('USER_CREATED', 'USER_ROLE_GRANTED')
+                """, Integer.class, id));
         var repeat = microsoftLogin(freshEmail(), objectId);
         browser.getJson(repeat, "/me").andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id.toString())).andExpect(jsonPath("$.email").value(email));
         browser.postJson(repeat, "/logout", null).andExpect(status().isNoContent());
         assertTrue(repeat.isInvalid());
+        assertEquals(2, microsoftLoginCount(id));
+        assertEquals(1, jdbc.queryForObject("""
+                select count(*) from audit_logs where entity_id = ? and actor_user_id = ? and action = 'LOGOUT'
+                """, Integer.class, id, id));
+    }
+
+    @Test
+    void auditFailureRejectsMicrosoftSession() throws Exception {
+        String email = freshEmail();
+        var authorization = start(null, "/api/oauth2/authorization/microsoft");
+        jdbc.execute("""
+                alter table audit_logs add constraint test_microsoft_login_audit_failure
+                check (action <> 'LOGIN_SUCCESS') not valid
+                """);
+        try {
+            complete(authorization, email, UUID.randomUUID(), TENANT).andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.message").value("Internal server error"));
+            assertTrue(authorization.session().isInvalid());
+            assertEquals(0, microsoftLoginCount(userId(email)));
+        } finally {
+            jdbc.execute("alter table audit_logs drop constraint test_microsoft_login_audit_failure");
+        }
     }
 
     @Test
@@ -139,6 +173,7 @@ class MicrosoftLinkPostgresIT {
         complete(ordinary, email, objectId, TENANT).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Microsoft account cannot be linked through sign-in"));
         assertNull(linkedObject(expectedId));
+        assertEquals(0, microsoftLoginCount(expectedId));
 
         var authorization = start(passwordSession, linkUrl(passwordSession, PERMANENT));
         complete(authorization, email.toUpperCase(java.util.Locale.ROOT), objectId, TENANT)
@@ -148,9 +183,13 @@ class MicrosoftLinkPostgresIT {
                 .andExpect(jsonPath("$.roles.length()").value(1)).andExpect(jsonPath("$.roles[0].role").value("EXPERT"));
         assertEquals(objectId, linkedObject(expectedId));
         assertEquals(1, jdbc.queryForObject("""
-                select count(*) from user_audit_logs where actor_user_id = ? and target_user_id = ?
-                  and action = 'MICROSOFT_LINKED'
+                select count(*) from audit_logs where actor_user_id = ? and entity_id = ?
+                  and action = 'USER_MICROSOFT_LINKED' and actor_name = 'Local Expert'
+                  and competition_id is null
+                  and old_value = '{"microsoftLinked":false}'::jsonb
+                  and new_value = '{"microsoftLinked":true}'::jsonb
                 """, Integer.class, expectedId, expectedId));
+        assertEquals(1, microsoftLoginCount(expectedId));
 
         var local = browser.login(email, PERMANENT);
         var microsoft = microsoftLogin(email, objectId);
@@ -240,6 +279,14 @@ class MicrosoftLinkPostgresIT {
         complete(rotated, email, objectId, TENANT).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Password session is no longer valid"));
         assertNull(linkedObject(userId(email)));
+    }
+
+    private int microsoftLoginCount(UUID userId) {
+        return jdbc.queryForObject("""
+                select count(*) from audit_logs where entity_id = ? and actor_user_id = ?
+                  and action = 'LOGIN_SUCCESS' and actor_name is not null and old_value is null
+                  and new_value = '{"method":"MICROSOFT"}'::jsonb
+                """, Integer.class, userId, userId);
     }
 
     private MockHttpSession localAccount(String email) throws Exception {

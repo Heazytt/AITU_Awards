@@ -49,13 +49,13 @@ class UserRoleProcessorTest {
         doThrow(new ConflictException("Last active administrator"))
                 .when(userService).preventLastAdminRemoval(userId);
 
-        assertThrows(ConflictException.class, () -> processor.revokeRole(userId, roleId, UUID.randomUUID()));
+        assertThrows(ConflictException.class, () -> processor.revokeRole(userId, roleId, UUID.randomUUID(), null));
 
         var order = inOrder(roleService, userService);
         order.verify(roleService).lockAdminChanges();
         order.verify(userService).requireExistingUser(userId);
         order.verify(roleService).getRole(userId, roleId);
         order.verify(userService).preventLastAdminRemoval(userId);
-        verify(roleService, never()).revokeRole(any(), any());
+        verify(roleService, never()).revokeRole(any(), any(), any());
     }
 }

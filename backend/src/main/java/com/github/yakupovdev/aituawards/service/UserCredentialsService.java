@@ -17,7 +17,7 @@ public interface UserCredentialsService {
     // Mutations require an active transaction and the owning user row lock.
     TemporaryPasswordResponseDto create(UUID userId, UUID actorUserId);
 
-    TemporaryPasswordResponseDto reset(UUID userId, UUID actorUserId);
+    TemporaryPasswordResponseDto reset(UUID userId, UUID actorUserId, String reason);
 
     void changePassword(UUID userId, Long expectedVersion, String currentPassword, String newPassword);
 

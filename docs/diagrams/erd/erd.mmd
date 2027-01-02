@@ -144,17 +144,20 @@ erDiagram
         uuid created_by FK "nullable"
     }
 
-    user_audit_logs {
+    audit_logs {
         uuid id PK
-        uuid actor_user_id FK "nullable"
-        uuid target_user_id FK
-        varchar previous_role "nullable"
-        varchar new_role "nullable"
-        boolean previous_enabled "nullable"
-        boolean new_enabled "nullable"
         timestamptz occurred_at
-        varchar action "nullable"
+        uuid actor_user_id FK "nullable"
+        varchar actor_name "nullable"
+        varchar action
+        varchar entity_type
+        uuid entity_id
         uuid competition_id FK "nullable"
+        jsonb old_value "nullable"
+        jsonb new_value "nullable"
+        text reason "nullable"
+        varchar ip_address "nullable"
+        uuid correlation_id "nullable"
     }
 
     APPLICATION {
@@ -240,22 +243,12 @@ erDiagram
         datetime decided_at
     }
 
-    AUDIT_LOG {
-        uuid audit_log_id PK
-        uuid actor_user_id FK
-        string action
-        string entity_type
-        uuid entity_id
-        datetime occurred_at
-    }
-
     users ||..o| user_credentials : has
     users ||..o{ user_roles : holds
     users o|..o{ user_roles : grants
     competitions o|..o{ user_roles : scopes
-    users o|..o{ user_audit_logs : acts
-    users ||..o{ user_audit_logs : is_target
-    competitions o|..o{ user_audit_logs : scopes_event
+    users o|..o{ audit_logs : acts
+    competitions o|..o{ audit_logs : scopes_event
     competitions o|..o{ competitions : copy_source
     competitions ||..o{ competition_stages : schedules
     competitions ||..o{ nominations : offers
@@ -292,7 +285,5 @@ erDiagram
     APPLICATION ||--o{ COMMISSION_DECISION : receives
     users ||--o{ COMMISSION_DECISION : records
 
-    users o|--o{ AUDIT_LOG : performs
-
     classDef planned fill:#eef1f5,stroke:#748094,color:#242c38
-    class APPLICATION,EMPLOYMENT_PERIOD,EVIDENCE,EVIDENCE_VERSION,EXPERT_ASSIGNMENT,EVALUATION,AI_CHECK,COMMISSION_DECISION,AUDIT_LOG planned
+    class APPLICATION,EMPLOYMENT_PERIOD,EVIDENCE,EVIDENCE_VERSION,EXPERT_ASSIGNMENT,EVALUATION,AI_CHECK,COMMISSION_DECISION planned

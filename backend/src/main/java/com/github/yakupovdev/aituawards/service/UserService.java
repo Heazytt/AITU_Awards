@@ -39,5 +39,5 @@ public interface UserService {
 
     GetUserResponseDto updateUser(UUID id, UpdateUserRequestDto request);
 
-    DeleteUserResponseDto deleteUser(UUID id);
+    DeleteUserResponseDto deleteUser(UUID id, String reason);
 }

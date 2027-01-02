@@ -5,6 +5,7 @@ import com.github.yakupovdev.aituawards.exception.ConflictException;
 import com.github.yakupovdev.aituawards.exception.ForbiddenException;
 import com.github.yakupovdev.aituawards.exception.NotFoundException;
 import com.github.yakupovdev.aituawards.mapper.UserMapper;
+import com.github.yakupovdev.aituawards.model.dto.audit.AuditEvent;
 import com.github.yakupovdev.aituawards.model.dto.user.UserDto;
 import com.github.yakupovdev.aituawards.model.dto.user.UserRoleDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRequestDto;
@@ -16,12 +17,12 @@ import com.github.yakupovdev.aituawards.model.dto.user.response.GetMeResponseDto
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetUserResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.UserRoleSummaryDto;
 import com.github.yakupovdev.aituawards.model.entity.User;
+import com.github.yakupovdev.aituawards.model.enums.AuditAction;
 import com.github.yakupovdev.aituawards.model.enums.Role;
-import com.github.yakupovdev.aituawards.model.enums.UserAuditAction;
 import com.github.yakupovdev.aituawards.repository.UserRepository;
-import com.github.yakupovdev.aituawards.service.UserAuditLogService;
-import com.github.yakupovdev.aituawards.service.UserRoleService;
+import com.github.yakupovdev.aituawards.service.AuditLogService;
 import com.github.yakupovdev.aituawards.service.UserCredentialsService;
+import com.github.yakupovdev.aituawards.service.UserRoleService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -55,7 +56,7 @@ class UserServiceImplTest {
     private UserRepository userRepository;
 
     @Mock
-    private UserAuditLogService auditLogService;
+    private AuditLogService auditLogService;
 
     @Mock
     private UserRoleService userRoleService;
@@ -89,7 +90,8 @@ class UserServiceImplTest {
         assertEquals(objectId, user.getMicrosoftObjectId());
         assertEquals("Existing name", user.getDisplayName());
         verify(userRoleService, never()).grantRole(any(), any(), any());
-        verify(auditLogService).recordAuthenticationChange(user.getId(), user.getId(), UserAuditAction.MICROSOFT_LINKED);
+        verify(auditLogService).record(user.getId(), AuditEvent.user(AuditAction.USER_MICROSOFT_LINKED, user.getId(),
+                Map.of("microsoftLinked", false), Map.of("microsoftLinked", true), null));
         verifyNoMoreInteractions(auditLogService);
     }
 
@@ -127,7 +129,15 @@ class UserServiceImplTest {
         assertEquals("expert@aitu.kz", user.getValue().getEmail());
         assertEquals("Expert", user.getValue().getDisplayName());
         verify(userRoleService).validateInitialRoles(requestedRoles);
-        verify(auditLogService).recordStatusChange(id, null, true);
+        var event = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(auditLogService).record(eq(actor), event.capture());
+        assertEquals(AuditAction.USER_CREATED, event.getValue().action());
+        assertEquals(id, event.getValue().entityId());
+        assertNull(event.getValue().oldValue());
+        var snapshot = new tools.jackson.databind.json.JsonMapper().valueToTree(event.getValue().newValue());
+        assertEquals("Expert", snapshot.path("name").asText());
+        assertEquals("expert@aitu.kz", snapshot.path("email").asText());
+        assertTrue(snapshot.path("enabled").asBoolean());
     }
 
     @Test
@@ -210,12 +220,15 @@ class UserServiceImplTest {
 
         assertTrue(admin.isBlocked());
         verify(userMapper).toGetUserResponseDto(admin, roles);
-        verify(userRoleService, never()).revokeRole(any(), any());
-        verify(auditLogService).recordStatusChange(admin.getId(), true, false);
+        verify(userRoleService, never()).revokeRole(any(), any(), any());
+        verify(auditLogService).record(AuditEvent.user(AuditAction.USER_BLOCKED, admin.getId(),
+                Map.of("enabled", true), Map.of("enabled", false), null));
+        verify(auditLogService).record(AuditEvent.user(AuditAction.USER_UPDATED, admin.getId(),
+                Map.of("name", "Existing name"), Map.of("name", "Renamed"), null));
     }
 
     @Test
-    void updateNameWithoutStatusChangeDoesNotWriteAuditLog() {
+    void updateNameRecordsOnlyTheNameChange() {
         User user = user();
         when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
         when(userRepository.saveAndFlush(user)).thenReturn(user);
@@ -223,7 +236,9 @@ class UserServiceImplTest {
         service.updateUser(user.getId(), new UpdateUserRequestDto(" New Name ", true));
 
         assertEquals("New Name", user.getDisplayName());
-        verifyNoInteractions(auditLogService);
+        verify(auditLogService).record(AuditEvent.user(AuditAction.USER_UPDATED, user.getId(),
+                Map.of("name", "Existing name"), Map.of("name", "New Name"), null));
+        verifyNoMoreInteractions(auditLogService);
     }
 
     @Test
@@ -232,12 +247,13 @@ class UserServiceImplTest {
         when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
         when(userRepository.saveAndFlush(user)).thenReturn(user);
 
-        service.deleteUser(user.getId());
+        service.deleteUser(user.getId(), null);
 
         assertTrue(user.isBlocked());
         assertFalse(user.isDeleted());
         verify(userRepository).saveAndFlush(user);
-        verify(auditLogService).recordStatusChange(user.getId(), true, false);
+        verify(auditLogService).record(AuditEvent.user(AuditAction.USER_BLOCKED, user.getId(),
+                Map.of("enabled", true), Map.of("enabled", false), null));
     }
 
     @Test
@@ -248,7 +264,7 @@ class UserServiceImplTest {
         when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
         when(userMapper.toDeleteUserResponseDto(user)).thenReturn(response);
 
-        assertEquals(response, service.deleteUser(user.getId()));
+        assertEquals(response, service.deleteUser(user.getId(), null));
         verify(userRepository, never()).saveAndFlush(any());
         verifyNoInteractions(auditLogService);
     }
@@ -270,7 +286,12 @@ class UserServiceImplTest {
         assertEquals(tenantId, user.getValue().getMicrosoftTenantId());
         assertEquals(objectId, user.getValue().getMicrosoftObjectId());
         verify(userRoleService).grantRole(userId, PARTICIPANT, null);
-        verify(auditLogService).recordStatusChange(userId, null, true);
+        var event = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(auditLogService).record(isNull(), event.capture());
+        assertEquals(AuditAction.USER_CREATED, event.getValue().action());
+        assertEquals(userId, event.getValue().entityId());
+        verify(auditLogService).record(userId, AuditEvent.user(AuditAction.USER_MICROSOFT_LINKED, userId,
+                Map.of("microsoftLinked", false), Map.of("microsoftLinked", true), null));
     }
 
     @Test
@@ -313,7 +334,7 @@ class UserServiceImplTest {
         when(userRepository.findByIdForUpdate(admin.getId())).thenReturn(Optional.of(admin));
         when(userRepository.existsActiveUserWithGlobalRole(admin.getId(), Role.ADMIN)).thenReturn(true);
 
-        assertThrows(ConflictException.class, () -> service.deleteUser(admin.getId()));
+        assertThrows(ConflictException.class, () -> service.deleteUser(admin.getId(), null));
         assertFalse(admin.isBlocked());
         var order = inOrder(userRoleService, userRepository);
         order.verify(userRoleService).lockAdminChanges();
