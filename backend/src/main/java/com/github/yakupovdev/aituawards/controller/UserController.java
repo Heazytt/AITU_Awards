@@ -1,14 +1,19 @@
 package com.github.yakupovdev.aituawards.controller;
 
+import com.github.yakupovdev.aituawards.mapper.UserMapper;
 import com.github.yakupovdev.aituawards.model.dto.ErrorResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.PaginationResponseDto;
+import com.github.yakupovdev.aituawards.model.dto.auth.response.TemporaryPasswordResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.GetUsersRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.UpdateUserRequestDto;
+import com.github.yakupovdev.aituawards.model.dto.user.response.CreateUserResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.DeleteUserResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetMeResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetUserResponseDto;
-import com.github.yakupovdev.aituawards.security.principal.UserPrincipal;
+import com.github.yakupovdev.aituawards.processor.UserCreationProcessor;
+import com.github.yakupovdev.aituawards.security.principal.AppPrincipal;
+import com.github.yakupovdev.aituawards.service.AuthService;
 import com.github.yakupovdev.aituawards.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -23,6 +28,7 @@ import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -43,24 +49,29 @@ import java.util.UUID;
 @Tag(name = "Users", description = "Current profile and administrator user management")
 @SecurityScheme(name = "sessionCookie", type = SecuritySchemeType.APIKEY,
         in = SecuritySchemeIn.COOKIE, paramName = "JSESSIONID",
-        description = "Session cookie issued after Microsoft sign-in")
+        description = "Session cookie issued after password or Microsoft sign-in")
 @SecurityRequirement(name = "sessionCookie")
 public class UserController {
 
     private final UserService service;
+    private final UserCreationProcessor creation;
+    private final AuthService auth;
+    private final UserMapper mapper;
 
     @Operation(summary = "Get current user profile",
             description = "Returns the current profile and role assignments. An active account with at least one role is required.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Current user profile"),
-            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Authentication required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "403", description = "User is disabled",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
     })
     @GetMapping("/me")
     public ResponseEntity<GetMeResponseDto> getMe(
-            @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(service.getMe(principal.getUserId()));
+            @Parameter(hidden = true) @AuthenticationPrincipal AppPrincipal principal) {
+        return ResponseEntity.ok(mapper.withPasswordChangeRequired(service.getMe(principal.getUserId()),
+                principal.isPasswordChangeRequired()));
     }
 
     @Operation(summary = "List active users",
@@ -70,8 +81,10 @@ public class UserController {
             @ApiResponse(responseCode = "200", description = "Paginated active users"),
             @ApiResponse(responseCode = "400", description = "Invalid filter, pagination, or sort parameters",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
-            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content)
+            @ApiResponse(responseCode = "401", description = "Authentication required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
     })
     @GetMapping("/users")
     public ResponseEntity<PaginationResponseDto<GetUserResponseDto>> getUsers(
@@ -85,8 +98,10 @@ public class UserController {
             @ApiResponse(responseCode = "200", description = "User profile"),
             @ApiResponse(responseCode = "400", description = "Invalid user ID",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
-            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Authentication required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "404", description = "User not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
     })
@@ -97,24 +112,75 @@ public class UserController {
     }
 
     @Operation(summary = "Create user",
-            description = "Global ADMIN only. Creates an account with distinct global or competition roles. Microsoft identity is linked on first sign-in.")
+            description = "Global ADMIN only. Creates an account with distinct global or competition roles. "
+                    + "Requires CSRF. Set createPassword to issue a one-time temporary password. Microsoft tenant "
+                    + "and object IDs are optional and must be supplied together.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "User created"),
             @ApiResponse(responseCode = "400", description = "Invalid user data",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
-            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Authentication required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "404", description = "Competition not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "409", description = "Email already used",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
     })
     @PostMapping("/users")
-    public ResponseEntity<GetUserResponseDto> createUser(
-            @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal principal,
+    public ResponseEntity<CreateUserResponseDto> createUser(
+            @Parameter(hidden = true) @AuthenticationPrincipal AppPrincipal principal,
             @Valid @RequestBody CreateUserRequestDto request
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.createUser(request, principal.getUserId()));
+        var user = creation.createUser(request, principal.getUserId());
+        var response = ResponseEntity.status(HttpStatus.CREATED);
+        if (user.temporaryPassword() != null) {
+            response.cacheControl(CacheControl.noStore());
+        }
+        return response.body(user);
+    }
+
+    @Operation(summary = "Create local credentials",
+            description = "Global ADMIN only. Requires CSRF. Returns the temporary password once.")
+    @ApiResponse(responseCode = "201", description = "Credentials created")
+    @ApiResponse(responseCode = "400", description = "Invalid user ID",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
+    @ApiResponse(responseCode = "401", description = "Authentication required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
+    @ApiResponse(responseCode = "403", description = "Global ADMIN and a valid CSRF token required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
+    @ApiResponse(responseCode = "404", description = "User not found",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
+    @ApiResponse(responseCode = "409", description = "Credentials already exist or account cannot use passwords",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
+    @PostMapping("/users/{id}/credentials")
+    public ResponseEntity<TemporaryPasswordResponseDto> createCredentials(
+            @Parameter(description = "User UUID") @PathVariable UUID id,
+            @Parameter(hidden = true) @AuthenticationPrincipal AppPrincipal principal) {
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+                .body(auth.createCredentials(id, principal.getUserId()));
+    }
+
+    @Operation(summary = "Reset a local password",
+            description = "Global ADMIN only. Requires CSRF. Issues a new temporary password and revokes old password sessions.")
+    @ApiResponse(responseCode = "200", description = "Password reset")
+    @ApiResponse(responseCode = "400", description = "Invalid user ID",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
+    @ApiResponse(responseCode = "401", description = "Authentication required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
+    @ApiResponse(responseCode = "403", description = "Global ADMIN and a valid CSRF token required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
+    @ApiResponse(responseCode = "404", description = "User or credentials not found",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
+    @ApiResponse(responseCode = "409", description = "Account cannot use passwords",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
+    @PostMapping("/users/{id}/password/reset")
+    public ResponseEntity<TemporaryPasswordResponseDto> resetPassword(
+            @Parameter(description = "User UUID") @PathVariable UUID id,
+            @Parameter(hidden = true) @AuthenticationPrincipal AppPrincipal principal) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(auth.resetPassword(id, principal.getUserId()));
     }
 
     @Operation(summary = "Update user",
@@ -123,8 +189,10 @@ public class UserController {
             @ApiResponse(responseCode = "200", description = "User updated"),
             @ApiResponse(responseCode = "400", description = "Invalid user ID or data",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
-            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Authentication required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "404", description = "User not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "409", description = "Cannot remove the last active global administrator",
@@ -144,8 +212,10 @@ public class UserController {
             @ApiResponse(responseCode = "200", description = "User deactivated"),
             @ApiResponse(responseCode = "400", description = "Invalid user ID",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
-            @ApiResponse(responseCode = "302", description = "Redirect to Microsoft sign-in", content = @Content),
-            @ApiResponse(responseCode = "403", description = "Global ADMIN role required", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Authentication required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
+            @ApiResponse(responseCode = "403", description = "Global ADMIN role required",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "404", description = "User not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(responseCode = "409", description = "Cannot deactivate the last active global administrator",

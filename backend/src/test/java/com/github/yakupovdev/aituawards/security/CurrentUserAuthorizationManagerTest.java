@@ -2,6 +2,7 @@ package com.github.yakupovdev.aituawards.security;
 
 import com.github.yakupovdev.aituawards.security.principal.UserPrincipal;
 import com.github.yakupovdev.aituawards.service.UserService;
+import com.github.yakupovdev.aituawards.service.UserCredentialsService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -24,6 +25,9 @@ class CurrentUserAuthorizationManagerTest {
 
     @Mock
     private UserService userService;
+
+    @Mock
+    private UserCredentialsService credentials;
 
     @InjectMocks
     private CurrentUserAuthorizationManager manager;

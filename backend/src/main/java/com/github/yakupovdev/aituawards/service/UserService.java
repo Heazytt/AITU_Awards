@@ -23,6 +23,12 @@ public interface UserService {
 
     UserDto getOrCreateMicrosoftUser(UUID tenantId, UUID objectId, String displayName, String email);
 
+    void lockCredentialAccount(UUID userId, boolean requireActive);
+
+    void requireUnlinkedMicrosoftAccount(UUID userId);
+
+    UserDto linkMicrosoft(UUID userId, long credentialVersion, UUID tenantId, UUID objectId, String email);
+
     GetMeResponseDto getMe(UUID currentUserId);
 
     PaginationResponseDto<GetUserResponseDto> getUsers(GetUsersRequestDto request);

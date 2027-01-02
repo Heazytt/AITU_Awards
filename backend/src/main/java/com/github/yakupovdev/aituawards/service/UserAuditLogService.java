@@ -9,6 +9,8 @@ public interface UserAuditLogService {
 
     void recordStatusChange(UUID targetUserId, Boolean previousEnabled, boolean newEnabled);
 
+    void recordAuthenticationChange(UUID actorUserId, UUID targetUserId, UserAuditAction action);
+
     void recordRoleChange(UUID actorUserId, UUID targetUserId, UserAuditAction action,
                           Role role, UUID competitionId);
 }

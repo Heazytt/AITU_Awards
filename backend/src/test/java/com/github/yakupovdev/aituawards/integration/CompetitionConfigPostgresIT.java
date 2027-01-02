@@ -102,6 +102,7 @@ class CompetitionConfigPostgresIT {
     @DynamicPropertySource
     static void postgresProperties(DynamicPropertyRegistry registry) {
         SCHEMA.register(registry);
+        registry.add("spring.flyway.locations", () -> "classpath:db/migration");
     }
 
     @AfterAll

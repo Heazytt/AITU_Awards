@@ -41,7 +41,7 @@ The project addresses a fragmented manual process in which document completeness
 
 The research component investigates whether AI-assisted document verification can reduce review time without increasing missed eligibility violations. AI provides extracted information and supporting passages; experts confirm evaluations, and the Competition Commission makes the final decision on winners.
 
-The repository currently contains an interactive frontend prototype, an initial Spring Boot backend with Microsoft authentication configuration and user persistence, and process and database diagrams. The frontend and backend are not yet connected into a complete application.
+The repository currently contains an interactive frontend prototype, a Spring Boot backend with password and Microsoft sign-in, user management and competition configuration, and process and database diagrams. The frontend and backend are not yet connected into a complete application.
 
 <a name="features"></a>
 <h2 align="center">Features</h2>
@@ -83,12 +83,12 @@ These are evaluation targets, not achieved results. No trained model, evaluation
 | Component | Current implementation | Further development |
 | --- | --- | --- |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS, and role-specific demonstration screens | Backend integration, authenticated sessions, persistent forms, real uploads, and reports |
-| Backend | Java 25, Spring Boot 4.1.1, Spring Security OIDC configuration, user persistence, and an initial Flyway migration | Competition APIs, application workflow, assignment permissions, eligibility rules, scoring, and audit records |
-| Database | PostgreSQL configuration and a migration for users | Remaining competition entities, constraints, and migrations |
+| Backend | Java 25, Spring Boot 4.1.1, Spring Security password and OIDC sessions, user and role APIs, and Flyway migrations | Competition APIs, application workflow, assignment permissions, eligibility rules, scoring, and competition audit records |
+| Database | PostgreSQL schema for users, local credentials, roles, audit and competition configuration | Remaining competition entities, constraints, and migrations |
 | AI service | Service description and placeholder source/test directories | FastAPI endpoints, background analysis jobs, extraction methods, and evaluation |
 | Deployment | GitHub Actions for the frontend on GitHub Pages and Docker Compose for the backend and PostgreSQL | Backend and AI deployment, secure file storage, backups, and separate test/production configuration |
 
-**Backend authentication status:** The initial Spring Security configuration for Microsoft Entra ID sign-in using OAuth 2.0 and OpenID Connect is in place. The team is currently waiting for the university to provide the app registration credentials and configuration (`MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, and `MICROSOFT_CLIENT_SECRET`). Integration and end-to-end verification of corporate sign-in remain pending until these are provided.
+**Backend authentication status:** Email and password sign-in is available with the development accounts. Microsoft sign-in uses OAuth 2.0 and OpenID Connect. Live verification requires the university's Entra ID Web app registration credentials.
 
 The frontend sign-in buttons currently navigate to demonstration pages. They do not start the backend Microsoft authentication flow. Application and evaluation changes remain in React state and reset when the page is reloaded; only the language preference is saved in localStorage. Selecting a file records its name and metadata in the interface without uploading its contents. Export controls are interface placeholders.
 
@@ -123,8 +123,8 @@ The preview also uses port 3000 by default; stop the development server before s
 <h3 align="center">Backend</h3>
 
 For Docker Compose, create `.env` from [.env.example](.env.example) if needed and
-fill in the database password and Microsoft Entra ID settings. From the repository
-root, run:
+fill in the database password. Set the Microsoft Entra ID settings only if you
+want to enable Microsoft sign-in. From the repository root, run:
 
 ```sh
 docker compose up --build
@@ -138,11 +138,13 @@ as `postgres:5432` and stores its data in the `postgres-data` volume.
 
 Use **JDK 25**, an installed **Maven**, and **PostgreSQL**. A Maven Wrapper is not included.
 
-The Microsoft Entra ID credentials listed below are still awaiting provision by the university. Corporate sign-in can be integrated and verified once they are available.
+The backend supports email and password sign-in with or without Microsoft
+Entra ID. See the backend guide for development accounts, session setup and
+the Flyway change required before production. [Backend authentication guide](backend/README.md#authentication)
 
 1. Create the PostgreSQL database `aitu-awards` and configure a database user.
 2. Set `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` in your shell or IDE. For a PostgreSQL server on the same machine, use `jdbc:postgresql://localhost:5432/aitu-awards`. `SERVER_PORT` defaults to `8080`.
-3. Set `MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, and `MICROSOFT_CLIENT_SECRET` for a Microsoft Entra ID Web app registration. For the default local port, register `http://localhost:8080/api/login/oauth2/code/microsoft` as its redirect URI.
+3. To enable Microsoft sign-in, set `MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, and `MICROSOFT_CLIENT_SECRET` for an Entra ID Web app registration. For the default local port, register `http://localhost:8080/api/login/oauth2/code/microsoft` as its redirect URI.
 4. Run the backend from the repository root:
 
 ```sh
@@ -153,7 +155,7 @@ For Maven, supply the environment variables through the shell or IDE. Flyway app
 
 <h3 align="center">Verification</h3>
 
-The backend currently includes a Spring application-context smoke test. With the database and Microsoft configuration available, run from the repository root:
+Run the backend unit and MockMvc tests from the repository root:
 
 ```sh
 mvn -f backend/pom.xml test

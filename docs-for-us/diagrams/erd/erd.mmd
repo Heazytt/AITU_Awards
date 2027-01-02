@@ -15,6 +15,18 @@ erDiagram
         boolean blocked
     }
 
+    user_credentials {
+        uuid id PK
+        uuid user_id FK,UK
+        varchar password_hash
+        boolean must_change_password
+        timestamptz password_changed_at
+        timestamptz temporary_password_expires_at "nullable"
+        bigint credential_version
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+    }
+
     dictionaries {
         uuid id PK
         timestamptz created_at
@@ -237,6 +249,7 @@ erDiagram
         datetime occurred_at
     }
 
+    users ||..o| user_credentials : имеет
     users ||..o{ user_roles : имеет
     users o|..o{ user_roles : назначает
     competitions o|..o{ user_roles : ограничивает_роль

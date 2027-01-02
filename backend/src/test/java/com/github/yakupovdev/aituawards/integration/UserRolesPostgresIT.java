@@ -51,6 +51,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.web.context.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -91,13 +92,15 @@ class UserRolesPostgresIT {
     @DynamicPropertySource
     static void postgresProperties(DynamicPropertyRegistry registry) {
         SCHEMA.register(registry);
+        registry.add("spring.flyway.locations", () -> "classpath:db/migration");
     }
 
     @BeforeEach
     void resetFixtures() {
         jdbc.execute("""
                 truncate table criterion_nominations, criteria, criterion_blocks, rule_sets,
-                    eligibility_rules, nominations, competition_stages, competitions, user_roles, user_audit_logs, users
+                    eligibility_rules, nominations, competition_stages, competitions,
+                    user_credentials, user_roles, user_audit_logs, users
                 """);
         jdbc.update("insert into users (id, created_at, display_name, blocked) values (?, now(), 'Actor', true)", ACTOR);
     }
@@ -115,7 +118,8 @@ class UserRolesPostgresIT {
                 .toList();
 
         assertEquals(List.of("V1__create_users.sql", "V2__create_dictionaries.sql",
-                "V3__create_competition_config.sql", "V4__create_user_roles_and_audit.sql"), appliedScripts);
+                "V3__create_competition_config.sql", "V4__create_user_roles_and_audit.sql",
+                "V5__create_user_credentials.sql"), appliedScripts);
         assertEquals(0, jdbc.queryForObject("""
                 select count(*) from information_schema.columns
                 where table_schema = ? and table_name = 'users' and column_name = 'role'
@@ -143,7 +147,7 @@ class UserRolesPostgresIT {
         UUID first = competition(false);
         UUID second = competition(false);
 
-        mvc.perform(post("/api/users").contextPath("/api").session(adminSession)
+        mvc.perform(post("/api/users").contextPath("/api").session(adminSession).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"email":"expert@aitu.kz","name":"Expert","roles":[
                                   {"role":"PARTICIPANT","competitionId":null},
@@ -156,7 +160,7 @@ class UserRolesPostgresIT {
 
         UUID user = jdbc.queryForObject("select id from users where email = 'expert@aitu.kz'", UUID.class);
         for (int expectedStatus : List.of(201, 409)) {
-            mvc.perform(post("/api/users/{id}/roles", user).contextPath("/api").session(adminSession)
+            mvc.perform(post("/api/users/{id}/roles", user).contextPath("/api").session(adminSession).with(csrf())
                             .contentType(MediaType.APPLICATION_JSON).content("""
                                     {"role":"EXPERT","competitionId":"%s"}
                                     """.formatted(second)))
@@ -168,7 +172,7 @@ class UserRolesPostgresIT {
         UUID assignment = roles.getRoles(user).stream()
                 .filter(role -> second.equals(role.competitionId())).findFirst().orElseThrow().id();
         mvc.perform(delete("/api/users/{id}/roles/{roleId}", user, assignment)
-                        .contextPath("/api").session(adminSession))
+                        .contextPath("/api").session(adminSession).with(csrf()))
                 .andExpect(status().isNoContent());
         assertEquals(2, roles.getRoles(user).size());
 
@@ -203,13 +207,13 @@ class UserRolesPostgresIT {
         var adminSession = session(admin, Role.ADMIN);
         int auditCount = jdbc.queryForObject("select count(*) from user_audit_logs", Integer.class);
         for (UUID invalid : List.of(UUID.randomUUID(), competition(true))) {
-            mvc.perform(post("/api/users/{id}/roles", admin).contextPath("/api").session(adminSession)
+            mvc.perform(post("/api/users/{id}/roles", admin).contextPath("/api").session(adminSession).with(csrf())
                             .contentType(MediaType.APPLICATION_JSON).content("""
                                     {"role":"EXPERT","competitionId":"%s"}
                                     """.formatted(invalid)))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.message").value("Competition not found"));
-            mvc.perform(post("/api/users").contextPath("/api").session(adminSession)
+            mvc.perform(post("/api/users").contextPath("/api").session(adminSession).with(csrf())
                             .contentType(MediaType.APPLICATION_JSON).content("""
                                     {"email":"invalid@aitu.kz","name":"Invalid","roles":[
                                       {"role":"PARTICIPANT"},
@@ -345,7 +349,7 @@ class UserRolesPostgresIT {
 
         mvc.perform(get("/api/users/{id}/roles", expert).contextPath("/api").session(expertSession))
                 .andExpect(status().isForbidden());
-        mvc.perform(post("/api/users/{id}/roles", expert).contextPath("/api").session(adminSession)
+        mvc.perform(post("/api/users/{id}/roles", expert).contextPath("/api").session(adminSession).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"role":"ADMIN"}
                                 """))
@@ -356,7 +360,7 @@ class UserRolesPostgresIT {
         UUID assignedAdminRole = roles.getRoles(expert).stream().filter(role -> role.role() == Role.ADMIN)
                 .findFirst().orElseThrow().id();
         mvc.perform(delete("/api/users/{id}/roles/{roleId}", expert, assignedAdminRole)
-                        .contextPath("/api").session(adminSession))
+                        .contextPath("/api").session(adminSession).with(csrf()))
                 .andExpect(status().isNoContent());
 
         insertRole(expert, Role.ADMIN, competition(false));
@@ -364,7 +368,7 @@ class UserRolesPostgresIT {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/me").contextPath("/api").session(expertSession))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.roles.length()").value(2));
-        mvc.perform(delete("/api/users/{id}", expert).contextPath("/api").session(adminSession))
+        mvc.perform(delete("/api/users/{id}", expert).contextPath("/api").session(adminSession).with(csrf()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
         mvc.perform(get("/api/me").contextPath("/api").session(expertSession)).andExpect(status().isForbidden());
         assertEquals(2, roles.getRoles(expert).size());

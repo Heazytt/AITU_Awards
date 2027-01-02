@@ -17,9 +17,11 @@ import com.github.yakupovdev.aituawards.model.dto.user.response.GetUserResponseD
 import com.github.yakupovdev.aituawards.model.dto.user.response.UserRoleSummaryDto;
 import com.github.yakupovdev.aituawards.model.entity.User;
 import com.github.yakupovdev.aituawards.model.enums.Role;
+import com.github.yakupovdev.aituawards.model.enums.UserAuditAction;
 import com.github.yakupovdev.aituawards.repository.UserRepository;
 import com.github.yakupovdev.aituawards.service.UserAuditLogService;
 import com.github.yakupovdev.aituawards.service.UserRoleService;
+import com.github.yakupovdev.aituawards.service.UserCredentialsService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -61,6 +63,9 @@ class UserServiceImplTest {
     @Mock
     private UserMapper userMapper;
 
+    @Mock
+    private UserCredentialsService credentials;
+
     @InjectMocks
     private UserServiceImpl service;
 
@@ -84,7 +89,8 @@ class UserServiceImplTest {
         assertEquals(objectId, user.getMicrosoftObjectId());
         assertEquals("Existing name", user.getDisplayName());
         verify(userRoleService, never()).grantRole(any(), any(), any());
-        verifyNoInteractions(auditLogService);
+        verify(auditLogService).recordAuthenticationChange(user.getId(), user.getId(), UserAuditAction.MICROSOFT_LINKED);
+        verifyNoMoreInteractions(auditLogService);
     }
 
     @Test
