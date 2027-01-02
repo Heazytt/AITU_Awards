@@ -1,5 +1,6 @@
 package com.github.yakupovdev.aituawards.model.enums;
 
 public enum AuditEntityType {
-    USER
+    USER,
+    APPLICANT_PROFILE
 }
