@@ -25,7 +25,7 @@ function ContestantPreview() {
   return (
     <div className="portal-preview contestant-preview" aria-hidden="true">
       <div className="preview-topbar">
-        <img src={`${import.meta.env.BASE_URL}logo-trophy.png`} alt="" className="preview-logo" />
+        <img src={`${import.meta.env.BASE_URL}aitu-awards-white.svg`} alt="" className="preview-logo" />
         <div className="preview-dots"><i /><i /><i /></div>
       </div>
       <div className="preview-body">
@@ -52,7 +52,7 @@ function ExpertPreview() {
   return (
     <div className="portal-preview expert-preview" aria-hidden="true">
       <div className="preview-sidebar">
-        <img src={`${import.meta.env.BASE_URL}logo-trophy.png`} alt="" className="preview-logo" />
+        <img src={`${import.meta.env.BASE_URL}aitu-awards-white.svg`} alt="" className="preview-logo" />
         <i className="active" /><i /><i /><i />
       </div>
       <div className="expert-content">
@@ -102,7 +102,7 @@ function AdminPreview() {
 const heroTitle = {
   en: ['AITU TEACHING', 'EXCELLENCE', 'AWARDS'],
   ru: ['Лучший', 'преподаватель', 'Astana IT University '],
-  kk: ['AITU ОҚЫТУ', 'ШЕБЕРЛІГІ', 'МАРАПАТТАРЫ'],
+  kk: ['Astana IT University', 'Үздік', 'оқытушысы'],
 } as const
 
 export default function LandingPage() {
@@ -126,7 +126,7 @@ export default function LandingPage() {
     <main>
       <header className="site-header">
         <a className="site-logo" href="#" aria-label={t('navLogoAria')}>
-          <img src={`${import.meta.env.BASE_URL}logo-trophy.png`} alt={t('logoAlt')} />
+          <img src={`${import.meta.env.BASE_URL}aitu-awards-white.svg`} alt={t('logoAlt')} />
         </a>
         <nav className={menuOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Primary navigation">
           <div className="nav-links">
@@ -154,7 +154,7 @@ export default function LandingPage() {
         <div className="hero-grid" />
         <div className="hero-content">
           <div className="eyebrow"><span /> {t('eyebrow')}</div>
-          <h1>{title[0]}<br /><span>{title[1]}</span> {title[2]}</h1>
+          {lang === 'en' ? <h1>{title[0]}<br /><span>{title[1]}</span> {title[2]}</h1> : <h1 className={`hero-title-local hero-title-${lang}`}><span>{title[0]}</span><span className="hero-title-outline">{title[1]}</span><span>{title[2]}</span></h1>}
           <div className="hero-actions">
             <Link className="button button-primary" to="/login">{t('apply')} <ArrowIcon /></Link>
             <a className="button button-secondary" href="#nominations">{t('viewCriteria')}</a>
@@ -259,7 +259,7 @@ export default function LandingPage() {
       </section>
 
       <footer id="contacts">
-        <a className="footer-logo" href="#"><img src={`${import.meta.env.BASE_URL}logo-trophy.png`} alt={t('logoAlt')} /></a>
+        <a className="footer-logo" href="#"><img src={`${import.meta.env.BASE_URL}aitu-awards-white.svg`} alt={t('logoAlt')} /></a>
         <p>{t('footerText')}</p>
         <span>{t('footerRights')} · <a href="mailto:awards@aitu.edu.kz">awards@aitu.edu.kz</a></span>
       </footer>

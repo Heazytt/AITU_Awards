@@ -72,7 +72,7 @@ function WorkspaceHeader({ name, role, nav }: { name: string; role: string; nav?
   return (
     <header className="workspace-header">
       <Link className="workspace-brand" to="/" aria-label={t('navLogoAria')}>
-        <img className="workspace-logo" src={`${import.meta.env.BASE_URL}logo-trophy.png`} alt={t('logoAlt')} />
+        <img className="workspace-logo" src={`${import.meta.env.BASE_URL}aitu-awards-white.svg`} alt={t('logoAlt')} />
       </Link>
       {nav}
       <div className="workspace-header-actions">
@@ -564,14 +564,14 @@ export function ExpertReviewWorkspace() {
           </div>
 
           <div className="validation-column">
-            <div className="ai-panel">
-              <div className="ai-heading"><span><Icon name="shield" /></span><div><small>{t('checksSub')}</small><h3>{t('checksTitle')}</h3></div><StatusBadge tone="success">{t('checksPassed', { a: checks.length, b: checks.length })}</StatusBadge></div>
+            <div className="document-checks">
+              <div className="document-checks-heading"><span><Icon name="shield" /></span><div><small>{t('checksSub')}</small><h3>{t('checksTitle')}</h3></div><StatusBadge tone="success">{t('checksPassed', { a: checks.length, b: checks.length })}</StatusBadge></div>
               <ul>
                 {checks.map(([title, text]) => (
                   <li key={title}><Icon name="check" /><span><strong>{t(title)}</strong><small>{t(text)}</small></span></li>
                 ))}
               </ul>
-              <p className="ai-note"><Icon name="info" /> {t('checksNote')}</p>
+              <p className="document-checks-note"><Icon name="info" /> {t('checksNote')}</p>
             </div>
 
             <div className="review-form">
