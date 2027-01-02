@@ -1,4 +1,57 @@
 services:
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-aitu}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-local-only}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  ai-worker:
+    build: ./ai-service
+    environment: &worker-env
+      AMQP_URL: amqp://${RABBITMQ_USER:-aitu}:${RABBITMQ_PASSWORD:-local-only}@rabbitmq:5672/%2F
+      HEALTH_HOST: 0.0.0.0
+      STORAGE_ROOT: /storage
+      EXTRACTOR: reference
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - ./ai-service/storage:/storage:ro
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8081/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+    mem_limit: 1g
+
+  demo:
+    build: ./ai-service
+    profiles: ["demo"]
+    command: ["python", "-m", "stub.demo", "/storage"]
+    environment: *worker-env
+    volumes:
+      - ./ai-service/storage:/storage:ro
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  rabbitmq-data:
   backend:
     build: ./backend
     env_file: .env
