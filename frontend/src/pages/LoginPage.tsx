@@ -68,7 +68,7 @@ export default function LoginPage() {
     <div className="login-page">
       <header className="login-header">
         <Link to="/" aria-label={t('navLogoAria')}>
-          <img src={`${import.meta.env.BASE_URL}logo-trophy.png`} alt={t('logoAlt')} />
+          <img src={`${import.meta.env.BASE_URL}aitu-awards-white.svg`} alt={t('logoAlt')} />
         </Link>
         <LanguageSwitcher />
       </header>
