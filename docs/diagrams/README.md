@@ -5,7 +5,7 @@ All diagram labels in this directory are in English. Matching Russian versions a
 ## Available diagrams
 
 - [Role-based application flow](bpmn/application-process.mmd) - Microsoft sign-in, faculty, expert, administrator, and automatic processing layers.
-- [Database ERD](erd/database.mmd) - initial logical model for users, competitions, applications, evidence versions, expert evaluations, and AI checks.
+- [Database ERD](erd/erd.mmd) and [SVG export](exports/ERD.svg) cover the current tables for users, roles, audit, and competition configuration. Shaded entities represent planned modules.
 
 ## Directory conventions
 
@@ -17,4 +17,4 @@ All diagram labels in this directory are in English. Matching Russian versions a
 
 Save Mermaid code in .mmd files without Markdown code fences. Use matching base names for source and exported files, for example erd/database.mmd and exports/database.svg.
 
-The ERD is an initial logical design, not a migration script. Enforce one application per applicant and competition, consistent competition and rule-set references, and one current evaluation revision per expert assignment in the implementation. The corporate subject identifier links a user to Microsoft Entra ID; Microsoft passwords are not stored locally.
+Flyway migrations define the current PostgreSQL schema. When implementing the planned modules, enforce one application per applicant and competition, consistent competition and rule-set references, and one current evaluation revision per expert assignment. The Microsoft Entra tenant and object UUIDs identify a linked user account.
