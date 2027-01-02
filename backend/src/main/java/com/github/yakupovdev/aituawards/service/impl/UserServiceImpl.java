@@ -2,12 +2,15 @@ package com.github.yakupovdev.aituawards.service.impl;
 
 import com.github.yakupovdev.aituawards.exception.BadRequestException;
 import com.github.yakupovdev.aituawards.exception.ConflictException;
+import com.github.yakupovdev.aituawards.exception.DatabaseConstraints;
 import com.github.yakupovdev.aituawards.exception.ForbiddenException;
 import com.github.yakupovdev.aituawards.exception.NotFoundException;
 import com.github.yakupovdev.aituawards.mapper.UserMapper;
 import com.github.yakupovdev.aituawards.model.dto.PaginationResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.UserDto;
+import com.github.yakupovdev.aituawards.model.dto.user.UserRoleDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRequestDto;
+import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRoleRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.GetUsersRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.UpdateUserRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.DeleteUserResponseDto;
@@ -15,9 +18,13 @@ import com.github.yakupovdev.aituawards.model.dto.user.response.GetMeResponseDto
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetUserResponseDto;
 import com.github.yakupovdev.aituawards.model.entity.User;
 import com.github.yakupovdev.aituawards.model.enums.Role;
+import com.github.yakupovdev.aituawards.model.enums.UserAuditAction;
+import com.github.yakupovdev.aituawards.model.value.UserEmail;
 import com.github.yakupovdev.aituawards.repository.UserRepository;
 import com.github.yakupovdev.aituawards.repository.specification.UserSpecifications;
 import com.github.yakupovdev.aituawards.service.UserAuditLogService;
+import com.github.yakupovdev.aituawards.service.UserCredentialsService;
+import com.github.yakupovdev.aituawards.service.UserRoleService;
 import com.github.yakupovdev.aituawards.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -25,12 +32,12 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -39,12 +46,34 @@ public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
     private final UserAuditLogService auditLogService;
+    private final UserRoleService userRoleService;
     private final UserMapper userMapper;
+    private final UserCredentialsService credentials;
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Role> findActiveRole(UUID userId) {
-        return userRepository.findActiveRoleById(userId);
+    public boolean isActiveUserWithRoles(UUID userId) {
+        return userRepository.existsActiveUserWithRoles(userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isActiveGlobalAdmin(UUID userId) {
+        return userRepository.existsActiveUserWithGlobalRole(userId, Role.ADMIN);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void requireExistingUser(UUID id) {
+        if (!userRepository.existsByIdAndDeletedFalse(id)) {
+            throw new NotFoundException("User not found");
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public void preventLastAdminRemoval(UUID id) {
+        checkOtherAdminRemains(id);
     }
 
     @Override
@@ -54,35 +83,95 @@ public class UserServiceImpl implements UserService {
         if (tenantId == null || objectId == null) {
             throw new BadRequestException("Microsoft identity is required");
         }
-        String normalizedEmail = normalizeEmail(email);
         User user = userRepository.findByMicrosoftTenantIdAndMicrosoftObjectId(tenantId, objectId)
-                .orElseGet(() -> findOrCreateMicrosoftUser(normalizedEmail, displayName));
+                .orElseGet(() -> findOrCreateMicrosoftUser(UserEmail.normalize(email), displayName));
+        requireEnabled(user);
+        if (user.getId() != null && tenantId.equals(user.getMicrosoftTenantId())
+                && objectId.equals(user.getMicrosoftObjectId())) {
+            return toActiveUserDto(user);
+        }
+        if (user.getMicrosoftTenantId() != null || user.getMicrosoftObjectId() != null
+                || (user.getId() != null && credentials.exists(user.getId()))) {
+            throw new ConflictException("Microsoft account cannot be linked through sign-in");
+        }
+        user.setMicrosoftTenantId(tenantId);
+        user.setMicrosoftObjectId(objectId);
 
+        if (user.getId() == null) {
+            User saved = saveUser(user);
+            UserRoleDto role = userRoleService.grantRole(saved.getId(),
+                    new CreateUserRoleRequestDto(Role.PARTICIPANT, null), null);
+            auditLogService.recordStatusChange(saved.getId(), null, true);
+            return userMapper.toUserDto(saved, List.of(role));
+        }
+        UserDto result = toActiveUserDto(user);
+        saveUser(user);
+        auditLogService.recordAuthenticationChange(user.getId(), user.getId(), UserAuditAction.MICROSOFT_LINKED);
+        return result;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockCredentialAccount(UUID userId, boolean requireActive) {
+        User user = getExistingUserForUpdate(userId);
+        if (requireActive) {
+            requireEnabled(user);
+            requireRoles(userRoleService.getRoles(userId));
+        } else if (user.isBlocked()) {
+            throw new ConflictException("User access is disabled");
+        }
+        if (UserEmail.normalize(user.getEmail()) == null) {
+            throw new ConflictException("Local credentials require an email address");
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireUnlinkedMicrosoftAccount(UUID userId) {
+        validateMicrosoftLinkTarget(getExistingUserForUpdate(userId));
+    }
+
+    @Override
+    @Transactional
+    public UserDto linkMicrosoft(UUID userId, long credentialVersion, UUID tenantId, UUID objectId, String email) {
+        User user = getExistingUserForUpdate(userId);
+        validateMicrosoftLinkTarget(user);
+        List<UserRoleDto> roles = userRoleService.getRoles(userId);
+        requireRoles(roles);
+        if (!credentials.isCurrent(userId, credentialVersion)) {
+            throw new ForbiddenException("Password session is no longer valid");
+        }
+        String normalizedEmail = UserEmail.normalize(email);
+        if (normalizedEmail == null) {
+            throw new BadRequestException("Microsoft account did not provide an email address.");
+        }
+        if (!normalizedEmail.equals(UserEmail.normalize(user.getEmail()))) {
+            throw new ConflictException("Microsoft account email does not match your account email.");
+        }
+        user.setMicrosoftTenantId(tenantId);
+        user.setMicrosoftObjectId(objectId);
+        saveUser(user);
+        auditLogService.recordAuthenticationChange(userId, userId, UserAuditAction.MICROSOFT_LINKED);
+        return userMapper.toUserDto(user, roles);
+    }
+
+    private void validateMicrosoftLinkTarget(User user) {
+        requireEnabled(user);
+        if (user.getMicrosoftTenantId() != null || user.getMicrosoftObjectId() != null) {
+            throw new ConflictException("A Microsoft account is already linked");
+        }
+    }
+
+    private void requireEnabled(User user) {
         if (user.isBlocked() || user.isDeleted()) {
             throw new ForbiddenException("User access is disabled");
         }
-        if (user.getMicrosoftTenantId() == null && user.getMicrosoftObjectId() == null) {
-            user.setMicrosoftTenantId(tenantId);
-            user.setMicrosoftObjectId(objectId);
-        } else if (!tenantId.equals(user.getMicrosoftTenantId())
-                || !objectId.equals(user.getMicrosoftObjectId())) {
-            throw new ConflictException("Email is already linked to another Microsoft account");
-        }
-        if (normalizedEmail != null && !normalizedEmail.equals(user.getEmail())) {
-            userRepository.findByEmailIgnoreCase(normalizedEmail)
-                    .filter(other -> !other.getId().equals(user.getId()))
-                    .ifPresent(other -> {
-                        throw new ConflictException("Email is already used");
-                    });
-            user.setEmail(normalizedEmail);
-        }
+    }
 
-        boolean isNew = user.getId() == null;
-        User saved = saveUser(user);
-        if (isNew) {
-            auditLogService.recordChange(saved.getId(), null, saved.getRole(), null, true);
-        }
-        return userMapper.toUserDto(saved);
+    private UserDto toActiveUserDto(User user) {
+        List<UserRoleDto> roles = userRoleService.getRoles(user.getId());
+        requireRoles(roles);
+        return userMapper.toUserDto(user, roles);
     }
 
     @Override
@@ -92,7 +181,9 @@ public class UserServiceImpl implements UserService {
         if (user.isBlocked()) {
             throw new ForbiddenException("User access is disabled");
         }
-        return userMapper.toGetMeResponseDto(user);
+        List<UserRoleDto> roles = userRoleService.getRoles(currentUserId);
+        requireRoles(roles);
+        return userMapper.toGetMeResponseDto(user, roles);
     }
 
     @Override
@@ -114,26 +205,32 @@ public class UserServiceImpl implements UserService {
             throw new BadRequestException("Invalid sort direction");
         }
 
-        Sort sort = Sort.by(Sort.Direction.fromString(direction), property);
+        Sort sort = Sort.by(Sort.Direction.fromString(direction), property).and(Sort.by("id"));
         Page<User> users = userRepository.findAll(
                 UserSpecifications.activeUsers(request.role(), request.search()),
                 PageRequest.of(page, size, sort));
-        return PaginationResponseDto.from(users, userMapper::toGetUserResponseDto);
+        var rolesByUser = userRoleService.getRolesByUserIds(users.stream().map(User::getId).toList());
+        return PaginationResponseDto.from(users,
+                user -> userMapper.toGetUserResponseDto(user, rolesByUser.getOrDefault(user.getId(), List.of())));
     }
 
     @Override
     @Transactional(readOnly = true)
     public GetUserResponseDto getUserById(UUID id) {
-        return userMapper.toGetUserResponseDto(getExistingUser(id));
+        return toUserResponse(getExistingUser(id));
     }
 
     @Override
     @Transactional
-    public GetUserResponseDto createUser(CreateUserRequestDto request) {
-        String email = normalizeEmail(request.email());
-        if (email == null || !StringUtils.hasText(request.name()) || request.role() == null) {
+    public GetUserResponseDto createUser(CreateUserRequestDto request, UUID actorUserId) {
+        String email = UserEmail.normalize(request.email());
+        if (email == null || !StringUtils.hasText(request.name())) {
             throw new BadRequestException("Invalid user data");
         }
+        if ((request.microsoftTenantId() == null) != (request.microsoftObjectId() == null)) {
+            throw new BadRequestException("Microsoft tenant ID and object ID must be provided together");
+        }
+        userRoleService.validateInitialRoles(request.roles());
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new ConflictException("Email is already used");
         }
@@ -141,51 +238,55 @@ public class UserServiceImpl implements UserService {
         User user = new User();
         user.setEmail(email);
         user.setDisplayName(request.name().trim());
-        user.setRole(request.role());
+        user.setMicrosoftTenantId(request.microsoftTenantId());
+        user.setMicrosoftObjectId(request.microsoftObjectId());
         User saved = saveUser(user);
-        auditLogService.recordChange(saved.getId(), null, saved.getRole(), null, true);
-        return userMapper.toGetUserResponseDto(saved);
+        var roles = request.roles().stream()
+                .map(role -> userRoleService.grantRole(saved.getId(), role, actorUserId))
+                .toList();
+        auditLogService.recordStatusChange(saved.getId(), null, true);
+        return userMapper.toGetUserResponseDto(saved, roles);
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public GetUserResponseDto updateUser(UUID id, UpdateUserRequestDto request) {
-        if (!StringUtils.hasText(request.name()) || request.role() == null || request.enabled() == null) {
+        if (!StringUtils.hasText(request.name()) || request.enabled() == null) {
             throw new BadRequestException("Invalid user data");
         }
-        User user = getExistingUser(id);
-        Role previousRole = user.getRole();
+        userRoleService.lockAdminChanges();
+        User user = getExistingUserForUpdate(id);
         boolean previousEnabled = !user.isBlocked();
-        preventLastAdminChange(user, request.role(), request.enabled());
+        if (previousEnabled && !request.enabled()) {
+            checkOtherAdminRemains(id);
+        }
 
         user.setDisplayName(request.name().trim());
-        user.setRole(request.role());
         user.setBlocked(!request.enabled());
         User saved = saveUser(user);
-        if (previousRole != saved.getRole() || previousEnabled != request.enabled()) {
-            auditLogService.recordChange(saved.getId(), previousRole, saved.getRole(),
-                    previousEnabled, request.enabled());
+        if (previousEnabled != request.enabled()) {
+            auditLogService.recordStatusChange(saved.getId(), previousEnabled, request.enabled());
         }
-        return userMapper.toGetUserResponseDto(saved);
+        return toUserResponse(saved);
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public DeleteUserResponseDto deleteUser(UUID id) {
-        User user = getExistingUser(id);
+        userRoleService.lockAdminChanges();
+        User user = getExistingUserForUpdate(id);
         if (!user.isBlocked()) {
-            preventLastAdminChange(user, user.getRole(), false);
+            checkOtherAdminRemains(id);
             user.setBlocked(true);
-            User saved = saveUser(user);
-            auditLogService.recordChange(saved.getId(), saved.getRole(), saved.getRole(), true, false);
-            user = saved;
+            user = saveUser(user);
+            auditLogService.recordStatusChange(user.getId(), true, false);
         }
         return userMapper.toDeleteUserResponseDto(user);
     }
 
     private User findOrCreateMicrosoftUser(String email, String displayName) {
         if (email != null) {
-            var existing = userRepository.findByEmailIgnoreCase(email);
+            var existing = userRepository.findByEmailForUpdate(email);
             if (existing.isPresent()) {
                 return existing.get();
             }
@@ -202,13 +303,26 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new NotFoundException("User not found"));
     }
 
-    private void preventLastAdminChange(User user, Role newRole, boolean newEnabled) {
-        if (user.getRole() == Role.ADMIN && !user.isBlocked()
-                && (newRole != Role.ADMIN || !newEnabled)) {
-            List<User> activeAdmins = userRepository.findActiveByRoleForUpdate(Role.ADMIN);
-            if (activeAdmins.size() <= 1) {
-                throw new ConflictException("Cannot deactivate or demote the last active administrator");
-            }
+    private User getExistingUserForUpdate(UUID id) {
+        return userRepository.findByIdForUpdate(id)
+                .filter(user -> !user.isDeleted())
+                .orElseThrow(() -> new NotFoundException("User not found"));
+    }
+
+    private GetUserResponseDto toUserResponse(User user) {
+        return userMapper.toGetUserResponseDto(user, userRoleService.getRoles(user.getId()));
+    }
+
+    private void checkOtherAdminRemains(UUID id) {
+        if (userRepository.existsActiveUserWithGlobalRole(id, Role.ADMIN)
+                && !userRepository.existsOtherActiveUserWithGlobalRole(id, Role.ADMIN)) {
+            throw new ConflictException("Cannot deactivate or revoke ADMIN from the last active global administrator");
+        }
+    }
+
+    private void requireRoles(List<UserRoleDto> roles) {
+        if (roles.isEmpty()) {
+            throw new ForbiddenException("User has no assigned roles");
         }
     }
 
@@ -216,11 +330,13 @@ public class UserServiceImpl implements UserService {
         try {
             return userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException exception) {
-            throw new ConflictException("Email or Microsoft identity is already used", exception);
+            throw switch (DatabaseConstraints.violatedConstraint(exception)) {
+                case "uk_users_email_ci" -> new ConflictException("Email is already used", exception);
+                case "uk_users_microsoft_identity" ->
+                        new ConflictException("Microsoft identity is already used", exception);
+                default -> exception;
+            };
         }
     }
 
-    private String normalizeEmail(String email) {
-        return StringUtils.hasText(email) ? email.trim().toLowerCase(Locale.ROOT) : null;
-    }
 }

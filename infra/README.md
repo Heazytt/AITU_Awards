@@ -1,4 +1,4 @@
 # Infrastructure
 
 Deployment and supporting-service configuration without secrets.
-The shared compose.yaml will be added at the repository root after the services are configured.
+The root [`compose.yaml`](../compose.yaml) runs the backend and PostgreSQL.

@@ -1,55 +1,160 @@
 erDiagram
+    direction LR
+    %% Implemented PostgreSQL tables use their physical names. Shaded entities are planned.
 
-    USER {
-        uuid user_id PK
-        string corporate_subject_id UK
-        string full_name
-        string email UK
+    users {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
+        boolean deleted
+        uuid microsoft_tenant_id "nullable"
+        uuid microsoft_object_id "nullable"
+        varchar display_name
+        varchar email UK "nullable"
+        boolean blocked
     }
 
-    COMPETITION {
-        uuid competition_id PK
-        string title
-        int competition_year
-        datetime submission_deadline
-        datetime evaluation_deadline
-        string status
+    user_credentials {
+        uuid id PK
+        uuid user_id FK,UK
+        varchar password_hash
+        boolean must_change_password
+        timestamptz password_changed_at
+        timestamptz temporary_password_expires_at "nullable"
+        bigint credential_version
+        timestamptz created_at
+        timestamptz updated_at "nullable"
     }
 
-    USER_ROLE {
-        uuid user_role_id PK
-        uuid user_id FK
+    dictionaries {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
+        boolean deleted
+        varchar type
+        varchar code
+        jsonb title
+        integer sort_order
+    }
+
+    competitions {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
+        boolean deleted
+        jsonb title
+        integer start_year
+        integer end_year
+        varchar status
+        uuid copied_from_id FK "nullable"
+    }
+
+    competition_stages {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
         uuid competition_id FK
-        string role_code
+        varchar stage_type
+        timestamptz starts_at
+        timestamptz ends_at
     }
 
-    NOMINATION {
-        uuid nomination_id PK
+    nominations {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
+        boolean deleted
         uuid competition_id FK
-        string title
-        string description
+        uuid dictionary_id FK
+        jsonb title
+        jsonb description "nullable"
+        numeric passing_score
+        boolean requires_application
     }
 
-    RULE_SET {
-        uuid rule_set_id PK
-        uuid competition_id FK
-        int version_number
-        int eligible_start_year
-        int eligible_end_year
-        int block_1_max_score
-        int block_2_max_score
-        int block_3_max_score
-        datetime published_at
-    }
-
-    CRITERION {
-        uuid criterion_id PK
-        uuid rule_set_id FK
+    eligibility_rules {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
         uuid nomination_id FK
-        string block_code
-        string title
-        decimal max_score
+        varchar rule_type
+        jsonb params
+        jsonb description "nullable"
+        integer sort_order
+    }
+
+    rule_sets {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
+        boolean deleted
+        uuid competition_id FK
+        integer version_number
+        integer eligible_start_year
+        integer eligible_end_year
+        timestamptz published_at "nullable"
+    }
+
+    criterion_blocks {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        uuid rule_set_id FK
+        varchar code
+        jsonb title
+        numeric max_score
+        integer sort_order
+    }
+
+    criteria {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        uuid block_id FK
+        uuid parent_id FK "nullable"
+        varchar code
+        jsonb title
+        varchar scoring_type
+        numeric score "nullable"
+        numeric max_score "nullable"
+        integer max_count "nullable"
         boolean evidence_required
+        varchar confirmation_source "nullable"
+        integer sort_order
+    }
+
+    criterion_nominations {
+        uuid id PK
+        timestamptz created_at
+        uuid criterion_id FK
+        uuid nomination_id FK
+    }
+
+    user_roles {
+        uuid id PK
+        timestamptz created_at
+        uuid user_id FK
+        varchar role
+        uuid competition_id FK "nullable"
+        uuid created_by FK "nullable"
+    }
+
+    user_audit_logs {
+        uuid id PK
+        uuid actor_user_id FK "nullable"
+        uuid target_user_id FK
+        varchar previous_role "nullable"
+        varchar new_role "nullable"
+        boolean previous_enabled "nullable"
+        boolean new_enabled "nullable"
+        timestamptz occurred_at
+        varchar action "nullable"
+        uuid competition_id FK "nullable"
     }
 
     APPLICATION {
@@ -144,36 +249,50 @@ erDiagram
         datetime occurred_at
     }
 
-    USER ||--o{ USER_ROLE : holds
-    COMPETITION ||--o{ USER_ROLE : scopes
+    users ||..o| user_credentials : has
+    users ||..o{ user_roles : holds
+    users o|..o{ user_roles : grants
+    competitions o|..o{ user_roles : scopes
+    users o|..o{ user_audit_logs : acts
+    users ||..o{ user_audit_logs : is_target
+    competitions o|..o{ user_audit_logs : scopes_event
+    competitions o|..o{ competitions : copy_source
+    competitions ||..o{ competition_stages : schedules
+    competitions ||..o{ nominations : offers
+    dictionaries ||..o{ nominations : names
+    nominations ||..o{ eligibility_rules : requires
+    competitions ||..o{ rule_sets : versions
+    rule_sets ||..o{ criterion_blocks : defines
+    criterion_blocks ||..o{ criteria : groups
+    criteria o|..o{ criteria : parent_in_same_block
+    criteria ||..o{ criterion_nominations : applies_to
+    nominations ||..o{ criterion_nominations : uses
 
-    COMPETITION ||--o{ NOMINATION : offers
-    COMPETITION ||--o{ RULE_SET : versions
-    RULE_SET ||--o{ CRITERION : defines
-    NOMINATION ||--o{ CRITERION : uses
+    users ||--o{ APPLICATION : submits
+    competitions ||--o{ APPLICATION : receives
+    nominations ||--o{ APPLICATION : categorizes
+    rule_sets ||--o{ APPLICATION : governs
 
-    USER ||--o{ APPLICATION : submits
-    COMPETITION ||--o{ APPLICATION : receives
-    NOMINATION ||--o{ APPLICATION : categorizes
-    RULE_SET ||--o{ APPLICATION : governs
-
-    USER ||--o{ EMPLOYMENT_PERIOD : has
-    USER ||--o{ EMPLOYMENT_PERIOD : confirms
+    users ||--o{ EMPLOYMENT_PERIOD : has
+    users ||--o{ EMPLOYMENT_PERIOD : confirms
 
     APPLICATION ||--o{ EVIDENCE : contains
-    CRITERION ||--o{ EVIDENCE : supported_by
+    criteria ||--o{ EVIDENCE : supported_by
     EVIDENCE ||--|{ EVIDENCE_VERSION : versioned_as
-    USER ||--o{ EVIDENCE_VERSION : uploads
+    users ||--o{ EVIDENCE_VERSION : uploads
 
     APPLICATION ||--o{ EXPERT_ASSIGNMENT : reviewed_through
-    CRITERION ||--o{ EXPERT_ASSIGNMENT : defines_scope
-    USER ||--o{ EXPERT_ASSIGNMENT : assigned_as_expert
+    criteria ||--o{ EXPERT_ASSIGNMENT : defines_scope
+    users ||--o{ EXPERT_ASSIGNMENT : assigned_as_expert
     EXPERT_ASSIGNMENT ||--o{ EVALUATION : has_revisions
 
     EVIDENCE_VERSION ||--o{ AI_CHECK : analyzed_by
-    CRITERION ||--o{ AI_CHECK : provides_rule_context
+    criteria ||--o{ AI_CHECK : provides_rule_context
 
     APPLICATION ||--o{ COMMISSION_DECISION : receives
-    USER ||--o{ COMMISSION_DECISION : records
+    users ||--o{ COMMISSION_DECISION : records
 
-    USER o|--o{ AUDIT_LOG : performs
+    users o|--o{ AUDIT_LOG : performs
+
+    classDef planned fill:#eef1f5,stroke:#748094,color:#242c38
+    class APPLICATION,EMPLOYMENT_PERIOD,EVIDENCE,EVIDENCE_VERSION,EXPERT_ASSIGNMENT,EVALUATION,AI_CHECK,COMMISSION_DECISION,AUDIT_LOG planned

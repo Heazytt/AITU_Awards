@@ -1,8 +1,10 @@
 package com.github.yakupovdev.aituawards.security.oidc;
 
-import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
-import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
-import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.oauth2.client.authentication.OAuth2LoginAuthenticationToken;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 
-public interface CustomOidcUserService extends OAuth2UserService<OidcUserRequest, OidcUser> {
+public interface CustomOidcUserService extends Converter<OAuth2LoginAuthenticationToken, OAuth2AuthenticationToken> {
+
+    String ACCOUNT_ERROR = "microsoft_account_denied";
 }
