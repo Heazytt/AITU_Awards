@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -60,7 +61,7 @@ public class UserRoleController {
     }
 
     @Operation(summary = "Grant a role",
-            description = "Global ADMIN only. Specify a competition UUID for a scoped role or null for a global role.")
+            description = "Global ADMIN only. Specify a competition UUID for a scoped role or null for a global role. An optional reason is stored in the audit log.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Role granted"),
             @ApiResponse(responseCode = "400", description = "Invalid assignment",
@@ -102,8 +103,10 @@ public class UserRoleController {
     public ResponseEntity<Void> revokeRole(
             @Parameter(description = "User UUID") @PathVariable UUID id,
             @Parameter(description = "Role assignment UUID") @PathVariable UUID roleId,
-            @Parameter(hidden = true) @AuthenticationPrincipal AppPrincipal principal) {
-        processor.revokeRole(id, roleId, principal.getUserId());
+            @Parameter(hidden = true) @AuthenticationPrincipal AppPrincipal principal,
+            @Parameter(description = "Optional reason stored in the audit log") @RequestParam(required = false)
+            String reason) {
+        processor.revokeRole(id, roleId, principal.getUserId(), reason);
         return ResponseEntity.noContent().build();
     }
 }

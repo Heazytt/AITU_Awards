@@ -1,0 +1,16 @@
+package com.github.yakupovdev.aituawards.model.enums;
+
+public enum AuditAction {
+    USER_CREATED,
+    USER_UPDATED,
+    USER_BLOCKED,
+    USER_UNBLOCKED,
+    USER_ROLE_GRANTED,
+    USER_ROLE_REVOKED,
+    USER_CREDENTIALS_CREATED,
+    USER_PASSWORD_RESET,
+    USER_PASSWORD_CHANGED,
+    USER_MICROSOFT_LINKED,
+    LOGIN_SUCCESS,
+    LOGOUT
+}

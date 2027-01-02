@@ -106,6 +106,65 @@ class PasswordAuthPostgresIT {
     }
 
     @Test
+    void recordsOnlySuccessfulSignInAndExplicitAuthenticatedLogout() throws Exception {
+        UUID participant = userId(PARTICIPANT_EMAIL);
+        var existing = browser.login(EXPERT_EMAIL, EXPERT_PASSWORD);
+        int before = auditCount("LOGIN_SUCCESS", participant);
+        expectInvalidLogin(PARTICIPANT_EMAIL, "incorrect password");
+        assertEquals(before, auditCount("LOGIN_SUCCESS", participant));
+
+        var login = browser.login(browser.csrf(existing), PARTICIPANT_EMAIL, PARTICIPANT_PASSWORD, "192.0.2.64")
+                .andExpect(status().isOk()).andReturn();
+        var session = (MockHttpSession) login.getRequest().getSession(false);
+        assertEquals(before + 1, auditCount("LOGIN_SUCCESS", participant));
+        assertEquals(1, jdbc.queryForObject("""
+                select count(*) from audit_logs where entity_id = ? and actor_user_id = ?
+                  and action = 'LOGIN_SUCCESS' and entity_type = 'USER' and old_value is null
+                  and new_value = '{"method":"PASSWORD"}'::jsonb and actor_name = 'Dev Participant'
+                  and ip_address = '192.0.2.64' and correlation_id is not null
+                """, Integer.class, participant, participant));
+
+        int beforeLogout = auditCount("LOGOUT", participant);
+        browser.postJson(session, "/logout", null).andExpect(status().isNoContent());
+        assertTrue(session.isInvalid());
+        assertEquals(beforeLogout + 1, auditCount("LOGOUT", participant));
+        assertEquals(participant, jdbc.queryForObject("""
+                select actor_user_id from audit_logs where action = 'LOGOUT' and entity_id = ?
+                order by occurred_at desc, id desc limit 1
+                """, UUID.class, participant));
+        int totalLogouts = jdbc.queryForObject("select count(*) from audit_logs where action = 'LOGOUT'", Integer.class);
+        browser.postJson(null, "/logout", null).andExpect(status().isNoContent());
+        assertEquals(totalLogouts, jdbc.queryForObject("select count(*) from audit_logs where action = 'LOGOUT'", Integer.class));
+    }
+
+    @Test
+    void auditFailureRejectsLoginButLetsExplicitLogoutFinish() throws Exception {
+        var session = browser.login(EXPERT_EMAIL, EXPERT_PASSWORD);
+        var challenge = browser.csrf(null);
+        jdbc.execute("""
+                alter table audit_logs add constraint test_session_audit_failure
+                check (action not in ('LOGIN_SUCCESS', 'LOGOUT')) not valid
+                """);
+        try {
+            UUID participant = userId(PARTICIPANT_EMAIL);
+            int before = auditCount("LOGIN_SUCCESS", participant);
+            browser.login(challenge, PARTICIPANT_EMAIL, PARTICIPANT_PASSWORD, "192.0.2.31")
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.message").value("Internal server error"));
+            assertTrue(challenge.session().isInvalid());
+            assertEquals(before, auditCount("LOGIN_SUCCESS", participant));
+
+            UUID expert = userId(EXPERT_EMAIL);
+            int beforeLogout = auditCount("LOGOUT", expert);
+            browser.postJson(session, "/logout", null).andExpect(status().isNoContent());
+            assertTrue(session.isInvalid());
+            assertEquals(beforeLogout, auditCount("LOGOUT", expert));
+        } finally {
+            jdbc.execute("alter table audit_logs drop constraint test_session_audit_failure");
+        }
+    }
+
+    @Test
     void globalAdminCanCreateCredentialsAndResetWhileRoleAndVersionChecksApplyToEachRequest() throws Exception {
         var admin = browser.login(ADMIN_EMAIL, ADMIN_PASSWORD);
         var expert = browser.login(EXPERT_EMAIL, EXPERT_PASSWORD);
@@ -137,7 +196,7 @@ class PasswordAuthPostgresIT {
         browser.getJson(permanent, "/users").andExpect(status().isOk());
         browser.postJson(expert, "/users/" + id + "/password/reset", null).andExpect(status().isForbidden());
 
-        var reset = browser.postJson(admin, "/users/" + id + "/password/reset", null)
+        var reset = browser.postJson(admin, "/users/" + id + "/password/reset", Map.of("reason", "Password lost"))
                 .andExpect(status().isOk()).andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store")).andReturn();
         String replacement = browser.body(reset).path("temporaryPassword").asText();
         assertNotEquals(temporary, replacement);
@@ -147,19 +206,41 @@ class PasswordAuthPostgresIT {
         browser.getJson(browser.login(email, replacement), "/me").andExpect(status().isOk())
                 .andExpect(jsonPath("$.passwordChangeRequired").value(true));
 
-        assertEquals(List.of("CREDENTIALS_CREATED", "PASSWORD_CHANGED", "PASSWORD_RESET"),
+        assertEquals(List.of("USER_CREDENTIALS_CREATED", "USER_PASSWORD_CHANGED", "USER_PASSWORD_RESET"),
                 jdbc.queryForList("""
-                        select action from user_audit_logs where target_user_id = ?
-                        and action in ('CREDENTIALS_CREATED', 'PASSWORD_CHANGED', 'PASSWORD_RESET')
+                        select action from audit_logs where entity_id = ?
+                        and action in ('USER_CREDENTIALS_CREATED', 'USER_PASSWORD_CHANGED', 'USER_PASSWORD_RESET')
                         order by occurred_at
                         """, String.class, id));
         assertEquals(id, jdbc.queryForObject("""
-                select actor_user_id from user_audit_logs where target_user_id = ? and action = 'PASSWORD_CHANGED'
+                select actor_user_id from audit_logs where entity_id = ? and action = 'USER_PASSWORD_CHANGED'
                 """, UUID.class, id));
         assertEquals(userId(ADMIN_EMAIL), jdbc.queryForObject("""
-                select actor_user_id from user_audit_logs where target_user_id = ? and action = 'PASSWORD_RESET'
+                select actor_user_id from audit_logs where entity_id = ? and action = 'USER_PASSWORD_RESET'
                 """, UUID.class, id));
         assertEquals(3L, version(id));
+        var snapshots = jdbc.queryForList("""
+                select actor_name, action, competition_id, reason, old_value::text, new_value::text
+                from audit_logs where entity_id = ?
+                  and action in ('USER_CREDENTIALS_CREATED', 'USER_PASSWORD_CHANGED', 'USER_PASSWORD_RESET')
+                order by occurred_at, id
+                """, id);
+        for (int i = 0; i < snapshots.size(); i++) {
+            var event = snapshots.get(i);
+            assertNull(event.get("competition_id"));
+            assertEquals(i == 1 ? "ADMIN Test" : "Dev Administrator", event.get("actor_name"));
+            var current = assertPasswordMetadata((String) event.get("new_value"), i + 1, i != 1);
+            if (i == 0) {
+                assertNull(event.get("old_value"));
+            } else {
+                assertPasswordMetadata((String) event.get("old_value"), i, i == 1);
+            }
+            assertFalse(current.toString().contains(temporary));
+            assertFalse(current.toString().contains(replacement));
+            assertFalse(current.toString().contains(NEW_PASSWORD));
+            assertFalse(current.toString().contains(passwordHash(id)));
+        }
+        assertEquals("Password lost", snapshots.getLast().get("reason"));
     }
 
     @Test
@@ -172,6 +253,26 @@ class PasswordAuthPostgresIT {
         var user = browser.body(created);
         String id = user.path("id").asText();
         String temporary = user.path("temporaryPassword").asText();
+
+        UUID target = UUID.fromString(id);
+        var creationEvents = jdbc.queryForList("""
+                select id, action, actor_user_id, actor_name, correlation_id, new_value::text
+                from audit_logs where entity_id = ? order by occurred_at, id
+                """, target);
+        assertEquals(List.of("USER_CREATED", "USER_ROLE_GRANTED", "USER_ROLE_GRANTED", "USER_CREDENTIALS_CREATED"),
+                creationEvents.stream().map(row -> row.get("action")).toList());
+        assertEquals(4, creationEvents.stream().map(row -> row.get("id")).distinct().count());
+        assertNotNull(creationEvents.getFirst().get("correlation_id"));
+        assertEquals(1, creationEvents.stream().map(row -> row.get("correlation_id")).distinct().count());
+        for (var event : creationEvents) {
+            assertEquals(userId(ADMIN_EMAIL), event.get("actor_user_id"));
+            assertEquals("Dev Administrator", event.get("actor_name"));
+        }
+        JsonNode createdSnapshot = json.readTree((String) creationEvents.getFirst().get("new_value"));
+        assertEquals("New Admin", createdSnapshot.path("name").asText());
+        assertEquals(email, createdSnapshot.path("email").asText());
+        assertTrue(createdSnapshot.path("enabled").asBoolean());
+        assertEquals(3, createdSnapshot.size());
         change(browser.login(email, temporary), temporary, NEW_PASSWORD).andExpect(status().isNoContent());
         var permanent = browser.login(email, NEW_PASSWORD);
         var secondSession = browser.login(email, NEW_PASSWORD);
@@ -218,15 +319,15 @@ class PasswordAuthPostgresIT {
         String email = freshEmail();
         var counts = accountTableCounts();
         jdbc.execute("""
-                alter table user_audit_logs add constraint test_audit_failure
-                check (action is distinct from 'CREDENTIALS_CREATED') not valid
+                alter table audit_logs add constraint test_audit_failure
+                check (action is distinct from 'USER_CREDENTIALS_CREATED') not valid
                 """);
         try {
             browser.postJson(admin, "/users", createBody(email, "EXPERT", true)).andExpect(status().isInternalServerError());
             assertEquals(counts, accountTableCounts());
             assertEquals(0, jdbc.queryForObject("select count(*) from users where email = ?", Integer.class, email));
         } finally {
-            jdbc.execute("alter table user_audit_logs drop constraint test_audit_failure");
+            jdbc.execute("alter table audit_logs drop constraint test_audit_failure");
         }
     }
 
@@ -341,7 +442,7 @@ class PasswordAuthPostgresIT {
             });
             var reset = executor.submit(() -> {
                 start.await();
-                return auth.resetPassword(id, actor);
+                return auth.resetPassword(id, actor, null);
             });
             start.countDown();
 
@@ -350,6 +451,20 @@ class PasswordAuthPostgresIT {
             assertEquals(changed ? 3L : 2L, version(id));
             assertTrue(encoder.matches(result.temporaryPassword(), passwordHash(id)));
         }
+    }
+
+    private int auditCount(String action, UUID userId) {
+        return jdbc.queryForObject("select count(*) from audit_logs where action = ? and entity_id = ?",
+                Integer.class, action, userId);
+    }
+
+    private JsonNode assertPasswordMetadata(String snapshot, long version, boolean mustChangePassword) {
+        JsonNode value = json.readTree(snapshot);
+        assertEquals(3, value.size());
+        assertEquals(version, value.path("credentialVersion").asLong());
+        assertEquals(mustChangePassword, value.path("mustChangePassword").asBoolean());
+        assertFalse(value.path("passwordChangedAt").isMissingNode());
+        return value;
     }
 
     private ResultActions change(MockHttpSession session, String currentPassword, String newPassword) throws Exception {
@@ -391,7 +506,7 @@ class PasswordAuthPostgresIT {
         return jdbc.queryForMap("""
                 select (select count(*) from users) as users, (select count(*) from user_roles) as roles,
                        (select count(*) from user_credentials) as credentials,
-                       (select count(*) from user_audit_logs) as audit
+                       (select count(*) from audit_logs) as audit
                 """);
     }
 

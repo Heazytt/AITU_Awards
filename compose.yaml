@@ -50,8 +50,6 @@ services:
       rabbitmq:
         condition: service_healthy
 
-volumes:
-  rabbitmq-data:
   backend:
     build: ./backend
     env_file: .env
@@ -80,4 +78,5 @@ volumes:
       - postgres-data:/var/lib/postgresql/data
 
 volumes:
+  rabbitmq-data:
   postgres-data:

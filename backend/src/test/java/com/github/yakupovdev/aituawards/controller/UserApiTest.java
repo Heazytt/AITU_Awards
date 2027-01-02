@@ -16,6 +16,7 @@ import com.github.yakupovdev.aituawards.security.CurrentUserAuthorizationManager
 import com.github.yakupovdev.aituawards.security.SecurityConfig;
 import com.github.yakupovdev.aituawards.security.oidc.CustomOidcUserService;
 import com.github.yakupovdev.aituawards.security.principal.UserPrincipal;
+import com.github.yakupovdev.aituawards.service.AuditLogService;
 import com.github.yakupovdev.aituawards.service.AuthService;
 import com.github.yakupovdev.aituawards.service.UserCredentialsService;
 import com.github.yakupovdev.aituawards.service.UserService;
@@ -75,6 +76,9 @@ class UserApiTest {
 
     @MockitoBean
     private AuthService auth;
+
+    @MockitoBean
+    private AuditLogService audit;
 
     @Test
     void anonymousRestRequestsReturnUnauthorizedAndMicrosoftEntryPointRedirects() throws Exception {
@@ -159,7 +163,7 @@ class UserApiTest {
                 .thenReturn(new UserRoleDto(roleId, target, Role.EXPERT, null))
                 .thenThrow(new ConflictException("Role is already assigned in this context"));
         doThrow(new NotFoundException("Role assignment not found"))
-                .when(roles).revokeRole(target, roleId, actor);
+                .when(roles).revokeRole(target, roleId, actor, null);
 
         mvc.perform(post("/api/users/{id}/roles", target).contextPath("/api").session(session).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("""

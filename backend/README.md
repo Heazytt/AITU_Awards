@@ -26,13 +26,14 @@ Hibernate validates the schema. The default API base URL is
 | `V1__create_users.sql` | `users` |
 | `V2__create_dictionaries.sql` | `dictionaries` |
 | `V3__create_competition_config.sql` | Competitions, stages, nominations, eligibility rules, rule sets, criterion blocks, criteria, and criterion applicability |
-| `V4__create_user_roles_and_audit.sql` | `user_roles`, `user_audit_logs` |
-| `V5__create_user_credentials.sql` | `user_credentials`, additional authentication audit actions |
+| `V4__create_user_roles.sql` | `user_roles` |
+| `V5__create_user_credentials.sql` | `user_credentials` |
+| `V6__create_audit_logs.sql` | `audit_logs` |
 
-If a local database already applied the earlier V1, point `DB_URL` at a fresh
-database or recreate the disposable local database before startup. The old V1
-checksum and schema differ from the current migration. Back up any data you
-intend to keep.
+The audit changes revise V4 and V5, including their Flyway checksums. If your
+local database already applied the old migrations, point `DB_URL` at a fresh
+database or recreate the disposable local database before startup. Back up any
+data you intend to keep.
 
 ## Competition configuration
 
@@ -242,6 +243,57 @@ to the provider.
   "fieldErrors": {"roles": "At least one role is required"}
 }
 ```
+
+## Audit log
+
+`audit_logs` stores immutable events with a UUID v7, timestamp, action, entity
+type and entity UUID. A record can also include a competition, the actor UUID
+and their display name at the time of the event, JSONB snapshots, a reason,
+the request IP and a correlation UUID. System events have no actor. The
+entity UUID is generic. Actor and competition references use
+`ON DELETE RESTRICT`. PostgreSQL allows inserts and reads and rejects
+`UPDATE`, `DELETE`, and `TRUNCATE` with a statement trigger.
+
+| Area | Actions |
+| --- | --- |
+| Users | `USER_CREATED`, `USER_UPDATED`, `USER_BLOCKED`, `USER_UNBLOCKED` |
+| Role assignments | `USER_ROLE_GRANTED`, `USER_ROLE_REVOKED` |
+| Credentials and identity | `USER_CREDENTIALS_CREATED`, `USER_PASSWORD_RESET`, `USER_PASSWORD_CHANGED`, `USER_MICROSOFT_LINKED` |
+| Sessions | `LOGIN_SUCCESS` for `PASSWORD` or `MICROSOFT`, and `LOGOUT` for explicit sign-out |
+
+Other modules can call `AuditLogService.record(AuditEvent)` inside the
+business transaction. The `MANDATORY` propagation makes an audit failure
+roll back the business change. Supply explicit maps or records with safe
+changed fields. Keep passwords, hashes, tokens, session IDs, and JPA entities
+out of snapshots. The overload with an actor UUID is for trusted server
+callers. Passing a null actor there records a system event. New action and
+entity type enum values use the existing VARCHAR columns.
+
+The login and logout audit methods use `REQUIRES_NEW`. A successful login is
+recorded after authentication checks and session creation. An audit failure
+during sign-in clears the security context, invalidates the session and
+returns HTTP 500. For explicit logout, an audit failure is logged without
+session or credential data and logout still returns HTTP 204. Failed
+authentication and session expiry generate no audit events.
+
+The server assigns one correlation UUID per HTTP request, which groups events
+such as account creation, role grants and credential creation. The service
+reads the remote IP from the servlet request. Calls without an HTTP request
+store null for both request fields. Forwarded IPs depend on the deployment's
+trusted proxy configuration.
+
+`GET /api/audit-log` requires an active global `ADMIN`. Optional parameters are
+`entityType`, `entityId`, `actorId`, `action`, `competitionId`, `from`, `to`,
+`page`, and `size`. Timestamps are ISO-8601. The interval includes `from` and
+excludes `to`. Invalid values or a reversed interval return 400. The response
+uses the standard `data` and `pagination` fields, with defaults of page 0 and
+size 50, a size limit of 100, and sort order `occurredAt DESC, id DESC`.
+Anonymous requests return 401. Users without global admin access return 403.
+
+For an optional audit reason, include `reason` in the JSON body for role
+grants, user updates or password resets. The password reset body can be
+omitted. For role revocation and user deactivation, use the `reason` query
+parameter. Blank reasons are stored as null.
 
 ## Tests
 

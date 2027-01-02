@@ -6,6 +6,7 @@ import com.github.yakupovdev.aituawards.model.dto.PaginationResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.auth.response.TemporaryPasswordResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.GetUsersRequestDto;
+import com.github.yakupovdev.aituawards.model.dto.user.request.ResetPasswordRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.UpdateUserRequestDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.CreateUserResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.DeleteUserResponseDto;
@@ -39,6 +40,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springdoc.core.annotations.ParameterObject;
 
@@ -163,9 +165,10 @@ public class UserController {
     }
 
     @Operation(summary = "Reset a local password",
-            description = "Global ADMIN only. Requires CSRF. Issues a new temporary password and revokes old password sessions.")
+            description = "Global ADMIN only. Requires CSRF. Issues a new temporary password and revokes old password sessions. "
+                    + "An optional request body can supply a reason for the audit entry.")
     @ApiResponse(responseCode = "200", description = "Password reset")
-    @ApiResponse(responseCode = "400", description = "Invalid user ID",
+    @ApiResponse(responseCode = "400", description = "Invalid user ID or request body",
             content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
     @ApiResponse(responseCode = "401", description = "Authentication required",
             content = @Content(schema = @Schema(implementation = ErrorResponseDto.class)))
@@ -178,13 +181,15 @@ public class UserController {
     @PostMapping("/users/{id}/password/reset")
     public ResponseEntity<TemporaryPasswordResponseDto> resetPassword(
             @Parameter(description = "User UUID") @PathVariable UUID id,
-            @Parameter(hidden = true) @AuthenticationPrincipal AppPrincipal principal) {
+            @Parameter(hidden = true) @AuthenticationPrincipal AppPrincipal principal,
+            @RequestBody(required = false) ResetPasswordRequestDto request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(auth.resetPassword(id, principal.getUserId()));
+                .body(auth.resetPassword(id, principal.getUserId(), request == null ? null : request.reason()));
     }
 
     @Operation(summary = "Update user",
-            description = "Global ADMIN only. Updates name and enabled status. Role assignments are managed separately. Email and Microsoft identity cannot be changed.")
+            description = "Global ADMIN only. Updates name and enabled status. Role assignments are managed separately. Email and Microsoft identity cannot be changed. "
+                    + "An optional reason is recorded for each change.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "User updated"),
             @ApiResponse(responseCode = "400", description = "Invalid user ID or data",
@@ -223,7 +228,9 @@ public class UserController {
     })
     @DeleteMapping("/users/{id}")
     public ResponseEntity<DeleteUserResponseDto> deleteUser(
-            @Parameter(description = "User UUID") @PathVariable UUID id) {
-        return ResponseEntity.ok(service.deleteUser(id));
+            @Parameter(description = "User UUID") @PathVariable UUID id,
+            @Parameter(description = "Optional reason stored in the audit log") @RequestParam(required = false)
+            String reason) {
+        return ResponseEntity.ok(service.deleteUser(id, reason));
     }
 }

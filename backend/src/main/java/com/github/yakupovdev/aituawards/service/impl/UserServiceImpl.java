@@ -7,6 +7,7 @@ import com.github.yakupovdev.aituawards.exception.ForbiddenException;
 import com.github.yakupovdev.aituawards.exception.NotFoundException;
 import com.github.yakupovdev.aituawards.mapper.UserMapper;
 import com.github.yakupovdev.aituawards.model.dto.PaginationResponseDto;
+import com.github.yakupovdev.aituawards.model.dto.audit.AuditEvent;
 import com.github.yakupovdev.aituawards.model.dto.user.UserDto;
 import com.github.yakupovdev.aituawards.model.dto.user.UserRoleDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRequestDto;
@@ -17,12 +18,12 @@ import com.github.yakupovdev.aituawards.model.dto.user.response.DeleteUserRespon
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetMeResponseDto;
 import com.github.yakupovdev.aituawards.model.dto.user.response.GetUserResponseDto;
 import com.github.yakupovdev.aituawards.model.entity.User;
+import com.github.yakupovdev.aituawards.model.enums.AuditAction;
 import com.github.yakupovdev.aituawards.model.enums.Role;
-import com.github.yakupovdev.aituawards.model.enums.UserAuditAction;
 import com.github.yakupovdev.aituawards.model.value.UserEmail;
 import com.github.yakupovdev.aituawards.repository.UserRepository;
 import com.github.yakupovdev.aituawards.repository.specification.UserSpecifications;
-import com.github.yakupovdev.aituawards.service.UserAuditLogService;
+import com.github.yakupovdev.aituawards.service.AuditLogService;
 import com.github.yakupovdev.aituawards.service.UserCredentialsService;
 import com.github.yakupovdev.aituawards.service.UserRoleService;
 import com.github.yakupovdev.aituawards.service.UserService;
@@ -38,6 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -45,7 +48,7 @@ import java.util.UUID;
 public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
-    private final UserAuditLogService auditLogService;
+    private final AuditLogService auditLogService;
     private final UserRoleService userRoleService;
     private final UserMapper userMapper;
     private final UserCredentialsService credentials;
@@ -99,14 +102,15 @@ public class UserServiceImpl implements UserService {
 
         if (user.getId() == null) {
             User saved = saveUser(user);
+            recordUserCreated(null, saved);
             UserRoleDto role = userRoleService.grantRole(saved.getId(),
                     new CreateUserRoleRequestDto(Role.PARTICIPANT, null), null);
-            auditLogService.recordStatusChange(saved.getId(), null, true);
+            recordMicrosoftLinked(saved.getId());
             return userMapper.toUserDto(saved, List.of(role));
         }
         UserDto result = toActiveUserDto(user);
         saveUser(user);
-        auditLogService.recordAuthenticationChange(user.getId(), user.getId(), UserAuditAction.MICROSOFT_LINKED);
+        recordMicrosoftLinked(user.getId());
         return result;
     }
 
@@ -151,7 +155,7 @@ public class UserServiceImpl implements UserService {
         user.setMicrosoftTenantId(tenantId);
         user.setMicrosoftObjectId(objectId);
         saveUser(user);
-        auditLogService.recordAuthenticationChange(userId, userId, UserAuditAction.MICROSOFT_LINKED);
+        recordMicrosoftLinked(userId);
         return userMapper.toUserDto(user, roles);
     }
 
@@ -241,10 +245,10 @@ public class UserServiceImpl implements UserService {
         user.setMicrosoftTenantId(request.microsoftTenantId());
         user.setMicrosoftObjectId(request.microsoftObjectId());
         User saved = saveUser(user);
+        recordUserCreated(actorUserId, saved);
         var roles = request.roles().stream()
                 .map(role -> userRoleService.grantRole(saved.getId(), role, actorUserId))
                 .toList();
-        auditLogService.recordStatusChange(saved.getId(), null, true);
         return userMapper.toGetUserResponseDto(saved, roles);
     }
 
@@ -261,27 +265,58 @@ public class UserServiceImpl implements UserService {
             checkOtherAdminRemains(id);
         }
 
-        user.setDisplayName(request.name().trim());
+        String previousName = user.getDisplayName();
+        String name = request.name().trim();
+        boolean nameChanged = !Objects.equals(previousName, name);
+        boolean statusChanged = previousEnabled != request.enabled();
+        if (!nameChanged && !statusChanged) {
+            return toUserResponse(user);
+        }
+
+        user.setDisplayName(name);
         user.setBlocked(!request.enabled());
         User saved = saveUser(user);
-        if (previousEnabled != request.enabled()) {
-            auditLogService.recordStatusChange(saved.getId(), previousEnabled, request.enabled());
+        if (nameChanged) {
+            auditLogService.record(AuditEvent.user(AuditAction.USER_UPDATED, id,
+                    Map.of("name", previousName), Map.of("name", name), request.reason()));
+        }
+        if (statusChanged) {
+            recordStatusChange(id, previousEnabled, request.enabled(), request.reason());
         }
         return toUserResponse(saved);
     }
 
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public DeleteUserResponseDto deleteUser(UUID id) {
+    public DeleteUserResponseDto deleteUser(UUID id, String reason) {
         userRoleService.lockAdminChanges();
         User user = getExistingUserForUpdate(id);
         if (!user.isBlocked()) {
             checkOtherAdminRemains(id);
             user.setBlocked(true);
             user = saveUser(user);
-            auditLogService.recordStatusChange(user.getId(), true, false);
+            recordStatusChange(id, true, false, reason);
         }
         return userMapper.toDeleteUserResponseDto(user);
+    }
+
+    private void recordUserCreated(UUID actorId, User user) {
+        var snapshot = new CreatedUserSnapshot(user.getDisplayName(), user.getEmail(), !user.isBlocked());
+        auditLogService.record(actorId, AuditEvent.user(AuditAction.USER_CREATED, user.getId(), null, snapshot, null));
+    }
+
+    private void recordStatusChange(UUID id, boolean previousEnabled, boolean enabled, String reason) {
+        AuditAction action = enabled ? AuditAction.USER_UNBLOCKED : AuditAction.USER_BLOCKED;
+        auditLogService.record(AuditEvent.user(action, id,
+                Map.of("enabled", previousEnabled), Map.of("enabled", enabled), reason));
+    }
+
+    private void recordMicrosoftLinked(UUID userId) {
+        auditLogService.record(userId, AuditEvent.user(AuditAction.USER_MICROSOFT_LINKED, userId,
+                Map.of("microsoftLinked", false), Map.of("microsoftLinked", true), null));
+    }
+
+    private record CreatedUserSnapshot(String name, String email, boolean enabled) {
     }
 
     private User findOrCreateMicrosoftUser(String email, String displayName) {

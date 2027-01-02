@@ -5,16 +5,18 @@ import com.github.yakupovdev.aituawards.exception.ConflictException;
 import com.github.yakupovdev.aituawards.exception.NotFoundException;
 import com.github.yakupovdev.aituawards.mapper.UserRoleMapper;
 import com.github.yakupovdev.aituawards.mapper.UserRoleMapperImpl;
+import com.github.yakupovdev.aituawards.model.dto.audit.AuditEvent;
 import com.github.yakupovdev.aituawards.model.dto.user.UserRoleDto;
 import com.github.yakupovdev.aituawards.model.dto.user.request.CreateUserRoleRequestDto;
 import com.github.yakupovdev.aituawards.model.entity.Competition;
 import com.github.yakupovdev.aituawards.model.entity.User;
 import com.github.yakupovdev.aituawards.model.entity.UserRole;
+import com.github.yakupovdev.aituawards.model.enums.AuditAction;
+import com.github.yakupovdev.aituawards.model.enums.AuditEntityType;
 import com.github.yakupovdev.aituawards.model.enums.Role;
-import com.github.yakupovdev.aituawards.model.enums.UserAuditAction;
 import com.github.yakupovdev.aituawards.repository.UserRoleRepository;
+import com.github.yakupovdev.aituawards.service.AuditLogService;
 import com.github.yakupovdev.aituawards.service.CompetitionService;
-import com.github.yakupovdev.aituawards.service.UserAuditLogService;
 import jakarta.persistence.EntityManager;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
@@ -48,7 +50,7 @@ class UserRoleServiceImplTest {
     private UserRoleMapper mapper = new UserRoleMapperImpl();
 
     @Mock
-    private UserAuditLogService audit;
+    private AuditLogService audit;
 
     @Mock
     private CompetitionService competitions;
@@ -66,9 +68,9 @@ class UserRoleServiceImplTest {
     }
 
     @Test
-    void rejectsDuplicateInitialAssignments() {
+    void rejectsDuplicateInitialAssignmentsEvenWithDifferentReasons() {
         var error = assertThrows(BadRequestException.class, () -> service.validateInitialRoles(
-                List.of(EXPERT, new CreateUserRoleRequestDto(Role.EXPERT, null))));
+                List.of(EXPERT, new CreateUserRoleRequestDto(Role.EXPERT, null, "Different reason"))));
         assertEquals("Duplicate role assignment", error.getMessage());
         verifyNoInteractions(repository, audit);
     }
@@ -114,7 +116,15 @@ class UserRoleServiceImplTest {
         assertEquals(Role.EXPERT, assignment.getValue().getRole());
         assertSame(competition, assignment.getValue().getCompetition());
         assertSame(creator, assignment.getValue().getCreatedBy());
-        verify(audit).recordRoleChange(actor, id, UserAuditAction.ROLE_GRANTED, Role.EXPERT, competitionId);
+        var event = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(audit).record(eq(actor), event.capture());
+        assertEquals(AuditAction.USER_ROLE_GRANTED, event.getValue().action());
+        assertEquals(AuditEntityType.USER, event.getValue().entityType());
+        assertEquals(id, event.getValue().entityId());
+        assertEquals(competitionId, event.getValue().competitionId());
+        var snapshot = new tools.jackson.databind.json.JsonMapper().valueToTree(event.getValue().newValue());
+        assertEquals("EXPERT", snapshot.path("role").asText());
+        assertEquals(competitionId.toString(), snapshot.path("competitionId").asText());
     }
 
     @Test
@@ -143,16 +153,24 @@ class UserRoleServiceImplTest {
         var assignment = new UserRole(user, Role.EXPERT, competition, null);
         when(repository.findByIdAndUser_Id(roleId, userId)).thenReturn(Optional.of(assignment));
 
-        service.revokeRole(new UserRoleDto(roleId, userId, Role.EXPERT, competitionId), actor);
+        service.revokeRole(new UserRoleDto(roleId, userId, Role.EXPERT, competitionId), actor, null);
 
         verify(repository).delete(assignment);
-        verify(audit).recordRoleChange(actor, userId, UserAuditAction.ROLE_REVOKED, Role.EXPERT, competitionId);
+        var event = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(audit).record(eq(actor), event.capture());
+        assertEquals(AuditAction.USER_ROLE_REVOKED, event.getValue().action());
+        assertEquals(AuditEntityType.USER, event.getValue().entityType());
+        assertEquals(userId, event.getValue().entityId());
+        assertEquals(competitionId, event.getValue().competitionId());
+        var snapshot = new tools.jackson.databind.json.JsonMapper().valueToTree(event.getValue().oldValue());
+        assertEquals("EXPERT", snapshot.path("role").asText());
+        assertEquals(competitionId.toString(), snapshot.path("competitionId").asText());
     }
 
     @Test
     void cannotRevokeAnAssignmentOwnedBySomeoneElse() {
         assertThrows(NotFoundException.class, () -> service.revokeRole(
-                new UserRoleDto(UUID.randomUUID(), UUID.randomUUID(), Role.EXPERT, null), UUID.randomUUID()));
+                new UserRoleDto(UUID.randomUUID(), UUID.randomUUID(), Role.EXPERT, null), UUID.randomUUID(), null));
 
         verify(repository, never()).delete(any());
         verifyNoInteractions(audit);

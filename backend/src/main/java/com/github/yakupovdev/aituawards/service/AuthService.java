@@ -11,7 +11,7 @@ public interface AuthService {
 
     TemporaryPasswordResponseDto createCredentials(UUID userId, UUID actorUserId);
 
-    TemporaryPasswordResponseDto resetPassword(UUID userId, UUID actorUserId);
+    TemporaryPasswordResponseDto resetPassword(UUID userId, UUID actorUserId, String reason);
 
     void changePassword(UUID userId, Long credentialVersion, String currentPassword, String newPassword, String source);
 
