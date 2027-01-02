@@ -68,7 +68,7 @@ erDiagram
         timestamptz updated_at "nullable"
         timestamptz deleted_at "nullable"
         boolean deleted
-        uuid competition_id FK
+        uuid competition_id FK "UNIQUE (id, competition_id)"
         uuid dictionary_id FK
         jsonb title
         jsonb description "nullable"
@@ -93,7 +93,7 @@ erDiagram
         timestamptz updated_at "nullable"
         timestamptz deleted_at "nullable"
         boolean deleted
-        uuid competition_id FK
+        uuid competition_id FK "UNIQUE (id, competition_id)"
         integer version_number
         integer eligible_start_year
         integer eligible_end_year
@@ -160,14 +160,50 @@ erDiagram
         uuid correlation_id "nullable"
     }
 
-    APPLICATION {
-        uuid application_id PK
-        uuid applicant_id FK
+    applicant_profiles {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        uuid user_id FK, UK
+        varchar full_name "nullable"
+        date birth_date "nullable"
+        varchar phone "nullable"
+        varchar corporate_email "nullable"
+        varchar department "nullable"
+        uuid position_id FK "nullable"
+        date position_appointed_at "nullable"
+        varchar employment_type "nullable"
+        date aitu_tenure_started_at "nullable"
+        jsonb education "nullable"
+        varchar academic_degree "nullable"
+        varchar academic_title "nullable"
+        jsonb taught_disciplines "nullable"
+        jsonb awards "nullable"
+    }
+
+    applications {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
+        boolean deleted "default FALSE"
+        uuid applicant_id FK "UNIQUE with competition_id where deleted = FALSE"
         uuid competition_id FK
-        uuid nomination_id FK
-        uuid rule_set_id FK
-        string status
-        datetime submitted_at
+        uuid nomination_id FK "composite FK with competition_id"
+        uuid rule_set_id FK "composite FK with competition_id"
+        varchar status "default DRAFT"
+        timestamptz submitted_at "nullable"
+        text returned_reason "nullable"
+        bigint version "default 0"
+    }
+
+    application_profile_snapshots {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        uuid application_id FK, UK
+        jsonb data
+        timestamptz captured_at
     }
 
     EMPLOYMENT_PERIOD {
@@ -261,20 +297,23 @@ erDiagram
     criteria ||..o{ criterion_nominations : applies_to
     nominations ||..o{ criterion_nominations : uses
 
-    users ||--o{ APPLICATION : submits
-    competitions ||--o{ APPLICATION : receives
-    nominations ||--o{ APPLICATION : categorizes
-    rule_sets ||--o{ APPLICATION : governs
+    users ||..o| applicant_profiles : has
+    dictionaries o|..o{ applicant_profiles : names_position
+    users ||..o{ applications : submits
+    competitions ||..o{ applications : receives
+    nominations ||..o{ applications : categorizes_in_same_competition
+    rule_sets ||..o{ applications : governs_in_same_competition
+    applications ||..o| application_profile_snapshots : has
 
     users ||--o{ EMPLOYMENT_PERIOD : has
     users ||--o{ EMPLOYMENT_PERIOD : confirms
 
-    APPLICATION ||--o{ EVIDENCE : contains
+    applications ||--o{ EVIDENCE : contains
     criteria ||--o{ EVIDENCE : supported_by
     EVIDENCE ||--|{ EVIDENCE_VERSION : versioned_as
     users ||--o{ EVIDENCE_VERSION : uploads
 
-    APPLICATION ||--o{ EXPERT_ASSIGNMENT : reviewed_through
+    applications ||--o{ EXPERT_ASSIGNMENT : reviewed_through
     criteria ||--o{ EXPERT_ASSIGNMENT : defines_scope
     users ||--o{ EXPERT_ASSIGNMENT : assigned_as_expert
     EXPERT_ASSIGNMENT ||--o{ EVALUATION : has_revisions
@@ -282,8 +321,8 @@ erDiagram
     EVIDENCE_VERSION ||--o{ AI_CHECK : analyzed_by
     criteria ||--o{ AI_CHECK : provides_rule_context
 
-    APPLICATION ||--o{ COMMISSION_DECISION : receives
+    applications ||--o{ COMMISSION_DECISION : receives
     users ||--o{ COMMISSION_DECISION : records
 
     classDef planned fill:#eef1f5,stroke:#748094,color:#242c38
-    class APPLICATION,EMPLOYMENT_PERIOD,EVIDENCE,EVIDENCE_VERSION,EXPERT_ASSIGNMENT,EVALUATION,AI_CHECK,COMMISSION_DECISION planned
+    class EMPLOYMENT_PERIOD,EVIDENCE,EVIDENCE_VERSION,EXPERT_ASSIGNMENT,EVALUATION,AI_CHECK,COMMISSION_DECISION planned

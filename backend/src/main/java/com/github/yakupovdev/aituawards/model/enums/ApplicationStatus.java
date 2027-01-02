@@ -1,0 +1,16 @@
+package com.github.yakupovdev.aituawards.model.enums;
+
+public enum ApplicationStatus {
+    DRAFT,
+    SUBMITTED,
+    COMPLETENESS_CHECK,
+    RETURNED_FOR_REVISION,
+    ELIGIBLE,
+    UNDER_EXPERT_REVIEW,
+    CLARIFICATION_REQUESTED,
+    EXPERT_REVIEW_COMPLETED,
+    SUBMITTED_TO_COMMISSION,
+    PRELIMINARY_RESULT,
+    APPEAL,
+    FINALIZED
+}
